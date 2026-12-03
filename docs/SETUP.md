@@ -152,5 +152,6 @@ then set `VITE_ONLINE_PAYMENTS=on` in Vercel. No payment keys ever go in the fro
 **Deploying the updated `admin-staff` function** (needed for temporary passwords and new client records):
 ```
 npx supabase login
-npx supabase functions deploy admin-staff --project-ref bsashnlrwflpiwcnmlxh --use-api
+.scriptsdeploy-functions.ps1   (or the two commands below)
+npx supabase functions deploy admin-staff --project-ref bsashnlrwflpiwcnmlxh --use-api --yes
 ```
