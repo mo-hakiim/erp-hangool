@@ -25,6 +25,7 @@ export function LoginPage() {
   }
   if (auth.status === "needsMfa") return <Navigate to="/mfa" replace />;
   if (auth.status === "needsMfaSetup") return <Navigate to="/mfa/setup" replace />;
+  if (auth.status === "needsPasswordChange") return <Navigate to="/new-password" replace />;
 
   const blockedMsg = auth.blocked === "inactive" ? t.auth.inactive : auth.blocked === "noRoles" ? t.auth.noRoles : null;
 
@@ -225,6 +226,26 @@ export function MfaSetupPage() {
   return (
     <AuthLayout title={t.auth.mfaTitle} subtitle={t.auth.mfaRequired}>
       <MfaEnroll onDone={() => auth.refresh()} />
+      <button type="button" onClick={() => auth.signOut()} className="mt-6 block w-full text-center text-sm font-medium text-neutral-600 hover:underline">{t.auth.signOut}</button>
+    </AuthLayout>
+  );
+}
+
+// ---------------------------------------------------------------- forced change after a temporary password
+
+export function ForcePasswordPage() {
+  const { t } = useI18n();
+  const auth = useAuth();
+  if (auth.status === "signedOut") return <Navigate to="/login" replace />;
+  if (auth.status === "needsMfa") return <Navigate to="/mfa" replace />;
+  if (auth.status === "loading") return <Spinner />;
+  if (auth.status !== "needsPasswordChange") return <Navigate to={homePathFor(auth.roles)} replace />;
+  return (
+    <AuthLayout title={t.forcePassword.title} subtitle={t.forcePassword.subtitle}>
+      <NewPasswordForm onDone={async () => {
+        if (auth.profile) await supabase.from("profiles").update({ must_change_password: false }).eq("id", auth.profile.id);
+        await auth.refresh();
+      }} />
       <button type="button" onClick={() => auth.signOut()} className="mt-6 block w-full text-center text-sm font-medium text-neutral-600 hover:underline">{t.auth.signOut}</button>
     </AuthLayout>
   );

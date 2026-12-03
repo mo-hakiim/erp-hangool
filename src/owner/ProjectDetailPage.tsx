@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Camera, FileText, Pencil, Plus, Send, Trash2, Users } from "lucide-react";
+import { ArrowLeft, FileText, Pencil, Plus, Send, Trash2, Users } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { fmt, useI18n } from "@/i18n";
 import { formatDate } from "@/lib/format";
@@ -10,6 +10,7 @@ import { InfoGrid, LiveBadge, Modal, ProgressBar, Section, Select, StatCard, Sta
 import { DataTable } from "@/components/DataTable";
 import { BarChartCard, brandColor } from "@/components/charts";
 import { must, useLoad } from "./useQuery";
+import { ChangeClient, DocumentsPanel, FinanceActions, PhotosPanel } from "./projectAdmin";
 
 type Stage = {
   id: string; project_id: string; name: string; seq: number; planned_start: string | null; planned_end: string | null;
@@ -57,7 +58,6 @@ export function ProjectDetailPage() {
 
   const p = data.project as Record<string, unknown> & { client: { name: string; phone: string | null; email: string | null } | null; manager: { full_name: string } | null };
   const s = (data.summary ?? {}) as Record<string, number | boolean | string>;
-  const photos = data.reports.flatMap((r) => (r.photo_paths as string[]) ?? []);
   const latestBoqVersion = data.boq.length ? Math.max(...data.boq.map((b) => b.boq_version as number)) : null;
   const daysToEnd = p.end_date ? Math.round((new Date(p.end_date as string).getTime() - Date.now()) / 86_400_000) : null;
 
@@ -67,7 +67,7 @@ export function ProjectDetailPage() {
     { key: "boq", label: t.projects.tabBoq, count: data.boq.length },
     { key: "drawings", label: t.projects.tabDrawings, count: data.drawings.length },
     { key: "reports", label: t.projects.tabReports, count: data.reports.length },
-    { key: "photos", label: t.projects.tabPhotos, count: photos.length },
+    { key: "photos", label: t.projects.tabPhotos },
     { key: "documents", label: t.projects.tabDocuments, count: data.docs.length },
     { key: "finance", label: t.projects.tabFinance },
   ];
@@ -94,7 +94,7 @@ export function ProjectDetailPage() {
 
       {tab === "overview" && (
         <div className="grid gap-4 lg:grid-cols-3">
-          <Section title={t.projects.tabOverview} className="lg:col-span-2">
+          <Section title={t.projects.tabOverview} className="lg:col-span-2" actions={<ChangeClient projectId={id} clientId={p.client_id as string} onChanged={reload} />}>
             <InfoGrid items={[
               { label: t.common.client, value: <>{p.client?.name}<br /><span className="text-xs text-neutral-500">{[p.client?.phone, p.client?.email].filter(Boolean).join(" · ")}</span></> },
               { label: t.projects.manager, value: p.manager?.full_name ?? t.projects.noManager },
@@ -179,26 +179,15 @@ export function ProjectDetailPage() {
         )
       )}
 
-      {tab === "photos" && (
-        <Section title={t.projects.tabPhotos}>
-          {photos.length === 0 ? <EmptyState icon={<Camera className="h-10 w-10" />} title={t.projects.noPhotos} /> : (
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">{photos.map((ph) => <li key={ph} className="aspect-square truncate rounded-lg bg-neutral-100 p-2 text-xs text-neutral-500">{ph}</li>)}</ul>
-          )}
-        </Section>
-      )}
+      {tab === "photos" && <PhotosPanel projectId={id} />}
 
-      {tab === "documents" && (
-        <DataTable rows={data.docs as Array<Record<string, unknown>>} rowKey={(r) => r.id as string} emptyTitle={t.projects.noDocuments}
-          columns={[
-            { key: "title", label: t.common.name, primary: true },
-            { key: "category", label: t.common.category },
-            { key: "current_version", label: t.documents.version, render: (r) => fmt(t.projects.version, { v: r.current_version as number }) },
-            { key: "updated_at", label: t.documents.updated, kind: "date" },
-          ]} />
-      )}
+      {tab === "documents" && <DocumentsPanel projectId={id} />}
 
       {tab === "finance" && (
         <div className="space-y-4">
+          <FinanceActions projectId={id} clientId={p.client_id as string} stages={data.stages}
+            invoices={(data.invoices as Array<Record<string, unknown>>).map((i) => ({ id: i.id as string, invoice_no: i.invoice_no as string, invoice_type: i.invoice_type as string, amount: Number(i.amount), amount_paid: Number(i.amount_paid), status: i.status as string }))}
+            onChanged={reload} />
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard label={t.projects.invoiced} value={money(Number(s.invoiced ?? 0))} />
             <StatCard label={t.projects.collected} value={money(Number(s.collected ?? 0))} tone="green" />

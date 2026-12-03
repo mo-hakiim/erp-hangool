@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Bell, ChevronDown, KeyRound, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ShieldAlert, UserCircle, X } from "lucide-react";
 import { useAuth } from "@/auth/AuthProvider";
 import { Logo } from "@/components/Logo";
@@ -7,7 +7,7 @@ import { useI18n } from "@/i18n";
 import { cn, initials, timeAgo } from "@/lib/format";
 import { NotificationsProvider, useNotifications } from "@/features/notifications/NotificationsProvider";
 import { CompanySettingsProvider } from "@/features/settings/CompanySettings";
-import { visibleNav, type NavItem } from "./nav";
+import { access, visibleNav, type NavItem } from "./nav";
 
 export function AppShell() {
   const [open, setOpen] = useState(false);
@@ -22,6 +22,8 @@ export function AppShell() {
     return !c;
   });
   const { t } = useI18n();
+  const auth = useAuth();
+  if (access.clientOnly(auth)) return <Navigate to="/client" replace />;
 
   return (
     <NotificationsProvider><CompanySettingsProvider>

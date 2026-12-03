@@ -3,6 +3,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { inTx, U } from "./helpers.mjs";
 
+// Other real owner accounts may exist; inside the (rolled back) test make the demo owner the only one.
+async function onlyDemoOwner(db) {
+  await db.admin();
+  await db.q("update user_roles set revoked_at = now() where revoked_at is null and user_id <> $1 and role_id = (select id from roles where code = 'owner')", [U.owner]);
+}
+
 test("only the owner can change settings", () =>
   inTx(async (db) => {
     for (const who of ["gm", "finance", "hr", "engineer", "clientA"]) {
@@ -34,6 +40,7 @@ test("only the owner can give or remove roles", () =>
 
 test("the last owner cannot be removed or deactivated", () =>
   inTx(async (db) => {
+    await onlyDemoOwner(db);
     await db.as("owner");
     const revoke = await db.attempt(
       "update user_roles set revoked_at = now() where user_id = $1 and role_id = (select id from roles where code = 'owner')", [U.owner]);
@@ -84,6 +91,7 @@ test("audit log records changes with the actor, and nobody can edit it", () =>
 
 test("staff admin functions are owner-only and respect the last-owner rule", () =>
   inTx(async (db) => {
+    await onlyDemoOwner(db);
     for (const who of ["gm", "hr", "finance", "clientA"]) {
       await db.as(who);
       const list = await db.attempt("select * from public.admin_staff_list()");

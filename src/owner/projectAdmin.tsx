@@ -1,0 +1,436 @@
+// Staff tools on the project page that feed the client portal:
+// site photos, documents, invoices, payments + receipts, and the project's client.
+import { useEffect, useState, type FormEvent } from "react";
+import { Camera, Download, Eye, EyeOff, FilePlus2, Loader2, Plus, Trash2, Upload, UserRoundCog } from "lucide-react";
+import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/auth/AuthProvider";
+import { useI18n } from "@/i18n";
+import { formatDate } from "@/lib/format";
+import { useCompany } from "@/features/settings/CompanySettings";
+import { Alert, Badge, Button, EmptyState, Field, Input, Spinner } from "@/components/ui";
+import { Modal, Section, Select } from "@/components/blocks";
+import { must, useLoad } from "./useQuery";
+
+const safeName = (n: string) => n.normalize("NFKD").replace(/[^\w.-]+/g, "_").slice(-80) || "file";
+const uid = () => Math.random().toString(36).slice(2, 10);
+
+/** Shrink big phone photos before upload (max 1600px, JPEG) so they load fast on clients' phones. */
+async function compressImage(file: File): Promise<Blob> {
+  if (!file.type.startsWith("image/") || file.size < 350_000) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bmp.width * scale);
+    canvas.height = Math.round(bmp.height * scale);
+    canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob>((res) => canvas.toBlob((b) => res(b ?? file), "image/jpeg", 0.82));
+  } catch {
+    return file;
+  }
+}
+
+async function openSigned(bucket: "documents" | "project-photos", path: string) {
+  const win = window.open("", "_blank");
+  const { data } = await supabase.storage.from(bucket).createSignedUrl(path, 600);
+  if (data?.signedUrl && win) win.location.href = data.signedUrl; else win?.close();
+}
+
+/** Creates a document (+ version 1 + file) on a project; optionally shares it with the client role. */
+export async function uploadDocument(opts: { projectId: string; title: string; category: string; file: File; share: boolean; userId: string }) {
+  // The id is made here: reading a just-inserted document back in the same request is refused by its access rule.
+  const doc = { id: crypto.randomUUID() };
+  const { error } = await supabase.from("documents")
+    .insert({ id: doc.id, project_id: opts.projectId, title: opts.title, category: opts.category, created_by: opts.userId });
+  if (error) throw new Error(error.message);
+  const path = `${doc.id}/1-${safeName(opts.file.name)}`;
+  const up = await supabase.storage.from("documents").upload(path, opts.file, { contentType: opts.file.type || undefined, upsert: false });
+  if (up.error) throw new Error(up.error.message);
+  const ver = await supabase.from("document_versions").insert({
+    document_id: doc.id, version_no: 1, storage_path: path, file_name: opts.file.name, mime_type: opts.file.type || null,
+    size_bytes: opts.file.size, uploaded_by: opts.userId,
+  });
+  if (ver.error) throw new Error(ver.error.message);
+  if (opts.share) await setShared(doc.id, true);
+  return doc.id as string;
+}
+
+async function clientRoleId() {
+  return (must(await supabase.from("roles").select("id").eq("code", "client").single()) as { id: string }).id;
+}
+
+async function setShared(docId: string, on: boolean) {
+  const roleId = await clientRoleId();
+  const res = on
+    ? await supabase.from("document_access").insert({ document_id: docId, role_id: roleId })
+    : await supabase.from("document_access").delete().eq("document_id", docId).eq("role_id", roleId);
+  if (res.error) throw new Error(res.error.message);
+}
+
+// ---------------------------------------------------------------- photos
+
+type Photo = { id: string; storage_path: string; caption: string | null; taken_at: string; visible_to_client: boolean };
+
+export function PhotosPanel({ projectId }: { projectId: string }) {
+  const { t, locale } = useI18n();
+  const auth = useAuth();
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [caption, setCaption] = useState("");
+  const [share, setShare] = useState(true);
+  const [files, setFiles] = useState<FileList | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { data, loading, reload } = useLoad(async () => must(await supabase.from("project_photos")
+    .select("id, storage_path, caption, taken_at, visible_to_client").eq("project_id", projectId).order("taken_at", { ascending: false })) as Photo[], [projectId]);
+
+  useEffect(() => {
+    if (!data?.length) return;
+    supabase.storage.from("project-photos").createSignedUrls(data.map((p) => p.storage_path), 3600).then(({ data: s }) =>
+      setUrls(Object.fromEntries((s ?? []).filter((x) => x.signedUrl).map((x) => [x.path as string, x.signedUrl]))));
+  }, [data]);
+
+  async function upload(e: FormEvent) {
+    e.preventDefault();
+    if (!files?.length || !auth.session) return;
+    setBusy(true);
+    setError(null);
+    try {
+      for (const f of Array.from(files)) {
+        const blob = await compressImage(f);
+        const path = `${projectId}/${Date.now()}-${uid()}.jpg`;
+        const up = await supabase.storage.from("project-photos").upload(path, blob, { contentType: blob.type || "image/jpeg" });
+        if (up.error) throw new Error(up.error.message);
+        const ins = await supabase.from("project_photos").insert({ project_id: projectId, storage_path: path, caption: caption.trim() || null, visible_to_client: share, uploaded_by: auth.session.user.id });
+        if (ins.error) throw new Error(ins.error.message);
+      }
+      setCaption(""); setFiles(null);
+      const input = document.getElementById("ph-files") as HTMLInputElement | null;
+      if (input) input.value = "";
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggle(p: Photo) {
+    const r = await supabase.from("project_photos").update({ visible_to_client: !p.visible_to_client }).eq("id", p.id);
+    if (r.error) setError(r.error.message); else await reload();
+  }
+  async function remove(p: Photo) {
+    if (!window.confirm(t.portalAdmin.deletePhotoConfirm)) return;
+    const r = await supabase.from("project_photos").delete().eq("id", p.id);
+    if (r.error) return setError(r.error.message);
+    await supabase.storage.from("project-photos").remove([p.storage_path]);
+    await reload();
+  }
+
+  return (
+    <Section title={t.projects.tabPhotos} live>
+      <form onSubmit={upload} className="mb-5 grid gap-3 rounded-xl border border-dashed border-neutral-300 bg-neutral-50 p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <Field label={t.portalAdmin.uploadPhotos} htmlFor="ph-files">
+          <Input id="ph-files" type="file" accept="image/*" multiple required onChange={(e) => setFiles(e.target.files)} className="pt-1.5" />
+        </Field>
+        <Field label={t.portalAdmin.caption} htmlFor="ph-caption">
+          <Input id="ph-caption" value={caption} maxLength={120} onChange={(e) => setCaption(e.target.value)} />
+        </Field>
+        <div className="flex flex-col gap-2">
+          <label className="flex items-center gap-2 text-sm font-medium text-neutral-700">
+            <input type="checkbox" className="h-4 w-4" checked={share} onChange={(e) => setShare(e.target.checked)} /> {t.portalAdmin.showToClient}
+          </label>
+          <Button type="submit" loading={busy}><Upload className="h-4 w-4" /> {busy ? t.portalAdmin.uploading : t.portalAdmin.uploadPhotos}</Button>
+        </div>
+      </form>
+      {error && <div className="mb-4"><Alert tone="error">{error}</Alert></div>}
+      {loading && !data ? <Spinner /> : !data?.length ? <EmptyState icon={<Camera className="h-8 w-8" />} title={t.projects.noPhotos} /> : (
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {data.map((p) => (
+            <li key={p.id} className="overflow-hidden rounded-xl border border-neutral-200 bg-surface">
+              {urls[p.storage_path] ? <img src={urls[p.storage_path]} alt={p.caption ?? ""} className="aspect-square w-full object-cover" loading="lazy" />
+                : <div className="flex aspect-square items-center justify-center bg-neutral-100"><Loader2 className="h-5 w-5 animate-spin text-neutral-400" /></div>}
+              <div className="space-y-1 p-2">
+                <p className="truncate text-xs font-semibold text-neutral-800">{p.caption || formatDate(p.taken_at, locale)}</p>
+                <div className="flex items-center justify-between gap-1">
+                  <Badge tone={p.visible_to_client ? "green" : "slate"}>{p.visible_to_client ? t.portalAdmin.shownToClient : t.portalAdmin.hiddenFromClient}</Badge>
+                  <div className="flex">
+                    <button onClick={() => toggle(p)} className="rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100" title={p.visible_to_client ? t.portalAdmin.hide : t.portalAdmin.show} aria-label={p.visible_to_client ? t.portalAdmin.hide : t.portalAdmin.show}>
+                      {p.visible_to_client ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                    <button onClick={() => remove(p)} className="rounded-lg p-1.5 text-red-600 hover:bg-red-50" title={t.portalAdmin.deletePhoto} aria-label={t.portalAdmin.deletePhoto}><Trash2 className="h-4 w-4" /></button>
+                  </div>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+// ---------------------------------------------------------------- documents
+
+const DOC_CATEGORIES = ["contract", "drawing", "receipt", "permit", "report", "invoice", "general"] as const;
+
+type Doc = { id: string; title: string; category: string; updated_at: string; versions: Array<{ version_no: number; storage_path: string; file_name: string }>; access: Array<{ role: { code: string } | null }> };
+
+export function DocumentsPanel({ projectId }: { projectId: string }) {
+  const { t, locale } = useI18n();
+  const auth = useAuth();
+  const [form, setForm] = useState({ title: "", category: "contract", share: true });
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { data, loading, reload } = useLoad(async () => must(await supabase.from("documents")
+    .select("id, title, category, updated_at, versions:document_versions(version_no, storage_path, file_name), access:document_access(role:roles(code))")
+    .eq("project_id", projectId).order("updated_at", { ascending: false })) as unknown as Doc[], [projectId]);
+
+  async function upload(e: FormEvent) {
+    e.preventDefault();
+    if (!file || !auth.session) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await uploadDocument({ projectId, title: form.title.trim() || file.name, category: form.category, file, share: form.share, userId: auth.session.user.id });
+      setForm({ title: "", category: form.category, share: true });
+      setFile(null);
+      const input = document.getElementById("doc-file") as HTMLInputElement | null;
+      if (input) input.value = "";
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const shared = (d: Doc) => d.access.some((a) => a.role?.code === "client");
+  async function toggle(d: Doc) {
+    try { await setShared(d.id, !shared(d)); await reload(); } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+  }
+
+  return (
+    <Section title={t.projects.tabDocuments} live>
+      <form onSubmit={upload} className="mb-5 grid gap-3 rounded-xl border border-dashed border-neutral-300 bg-neutral-50 p-4 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_auto] lg:items-end">
+        <Field label={t.portalAdmin.docFile} htmlFor="doc-file">
+          <Input id="doc-file" type="file" required onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="pt-1.5" />
+        </Field>
+        <Field label={t.portalAdmin.docTitle} htmlFor="doc-title">
+          <Input id="doc-title" value={form.title} maxLength={140} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} />
+        </Field>
+        <Field label={t.portalAdmin.docCategory} htmlFor="doc-cat">
+          <Select id="doc-cat" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}>
+            {DOC_CATEGORIES.map((c) => <option key={c} value={c}>{t.client.docCategory[c]}</option>)}
+          </Select>
+        </Field>
+        <div className="flex flex-col gap-2">
+          <label className="flex items-center gap-2 text-sm font-medium text-neutral-700">
+            <input type="checkbox" className="h-4 w-4" checked={form.share} onChange={(e) => setForm((f) => ({ ...f, share: e.target.checked }))} /> {t.portalAdmin.showToClient}
+          </label>
+          <Button type="submit" loading={busy}><FilePlus2 className="h-4 w-4" /> {busy ? t.portalAdmin.uploading : t.portalAdmin.uploadDocument}</Button>
+        </div>
+      </form>
+      {error && <div className="mb-4"><Alert tone="error">{error}</Alert></div>}
+      {loading && !data ? <Spinner /> : !data?.length ? <EmptyState title={t.projects.noDocuments} /> : (
+        <ul className="divide-y divide-neutral-100">
+          {data.map((d) => {
+            const v = [...d.versions].sort((a, b) => b.version_no - a.version_no)[0];
+            return (
+              <li key={d.id} className="flex flex-wrap items-center gap-3 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold text-neutral-900">{d.title}</p>
+                  <p className="text-xs text-neutral-500">{t.client.docCategory[d.category as keyof typeof t.client.docCategory] ?? d.category} · {formatDate(d.updated_at, locale)}{v ? ` · ${v.file_name}` : ""}</p>
+                </div>
+                <button onClick={() => toggle(d)} title={shared(d) ? t.portalAdmin.hide : t.portalAdmin.show}>
+                  <Badge tone={shared(d) ? "green" : "slate"}>{shared(d) ? t.portalAdmin.sharedWithClient : t.portalAdmin.hiddenFromClient}</Badge>
+                </button>
+                {v && <Button size="sm" variant="secondary" onClick={() => openSigned("documents", v.storage_path)}><Download className="h-4 w-4" /> {t.portalAdmin.download}</Button>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+// ---------------------------------------------------------------- invoices & payments
+
+type Inv = { id: string; invoice_no: string; invoice_type: string; amount: number; amount_paid: number; status: string };
+
+export function FinanceActions({ projectId, clientId, stages, invoices, onChanged }: {
+  projectId: string; clientId: string; stages: Array<{ id: string; name: string }>; invoices: Inv[]; onChanged: () => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState<"invoice" | "payment" | null>(null);
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button onClick={() => setOpen("invoice")}><Plus className="h-4 w-4" /> {t.portalAdmin.newInvoice}</Button>
+      <Button variant="secondary" onClick={() => setOpen("payment")}><Plus className="h-4 w-4" /> {t.portalAdmin.recordPayment}</Button>
+      {open === "invoice" && <InvoiceModal projectId={projectId} clientId={clientId} stages={stages} onClose={() => setOpen(null)} onSaved={async () => { setOpen(null); await onChanged(); }} />}
+      {open === "payment" && <PaymentModal projectId={projectId} clientId={clientId} invoices={invoices} onClose={() => setOpen(null)} onSaved={async () => { setOpen(null); await onChanged(); }} />}
+    </div>
+  );
+}
+
+function InvoiceModal({ projectId, clientId, stages, onClose, onSaved }: { projectId: string; clientId: string; stages: Array<{ id: string; name: string }>; onClose: () => void; onSaved: () => void }) {
+  const { t } = useI18n();
+  const auth = useAuth();
+  const [f, setF] = useState({ kind: "milestone", description: "", amount: "", due: "", stage: "", issue: "pending" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const { error } = await supabase.from("invoices").insert({
+      project_id: projectId, client_id: clientId, invoice_type: f.kind, description: f.description.trim() || null,
+      amount: Number(f.amount), due_date: f.due || null, stage_id: f.stage || null, status: f.issue, created_by: auth.session?.user.id,
+    });
+    setBusy(false);
+    if (error) return setError(error.message);
+    onSaved();
+  }
+
+  return (
+    <Modal open onClose={onClose} title={t.portalAdmin.newInvoice}
+      footer={<><Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button><Button type="submit" form="inv-form" loading={busy}>{t.app.save}</Button></>}>
+      <form id="inv-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+        {error && <div className="sm:col-span-2"><Alert tone="error">{error}</Alert></div>}
+        <Field label={t.portalAdmin.invoiceKind} htmlFor="inv-kind">
+          <Select id="inv-kind" value={f.kind} onChange={set("kind")}>
+            {(["deposit", "milestone", "extra"] as const).map((k) => <option key={k} value={k}>{t.portalAdmin.kinds[k]}</option>)}
+          </Select>
+        </Field>
+        <Field label={t.portalAdmin.stage} htmlFor="inv-stage">
+          <Select id="inv-stage" value={f.stage} onChange={set("stage")}>
+            <option value="">{t.portalAdmin.noStage}</option>
+            {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </Select>
+        </Field>
+        <div className="sm:col-span-2"><Field label={t.common.description} htmlFor="inv-desc"><Input id="inv-desc" value={f.description} maxLength={160} onChange={set("description")} /></Field></div>
+        <Field label={t.common.amount} htmlFor="inv-amount"><Input id="inv-amount" type="number" min="0.01" step="0.01" required inputMode="decimal" value={f.amount} onChange={set("amount")} /></Field>
+        <Field label={t.finance.dueDate} htmlFor="inv-due"><Input id="inv-due" type="date" value={f.due} onChange={set("due")} /></Field>
+        <div className="space-y-2 sm:col-span-2">
+          {(["pending", "draft"] as const).map((v) => (
+            <label key={v} className="flex items-center gap-2 text-sm text-neutral-700">
+              <input type="radio" name="inv-issue" className="h-4 w-4" checked={f.issue === v} onChange={() => setF((x) => ({ ...x, issue: v }))} />
+              {v === "pending" ? t.portalAdmin.issueNow : t.portalAdmin.keepDraft}
+            </label>
+          ))}
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function PaymentModal({ projectId, clientId, invoices, onClose, onSaved }: { projectId: string; clientId: string; invoices: Inv[]; onClose: () => void; onSaved: () => void }) {
+  const { t } = useI18n();
+  const auth = useAuth();
+  const { money } = useCompany();
+  const open = invoices.filter((i) => i.status !== "cancelled" && i.status !== "draft" && i.amount_paid < i.amount);
+  const first = open[0];
+  const [f, setF] = useState({
+    invoice: first?.id ?? "", amount: first ? String(Number(first.amount) - Number(first.amount_paid)) : "",
+    method: "zaad", paidAt: new Date().toISOString().slice(0, 10),
+  });
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!auth.session) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const inv = invoices.find((i) => i.id === f.invoice);
+      const pay = await supabase.from("payments").insert({
+        client_id: clientId, project_id: projectId, invoice_id: inv?.id ?? null, recorded_by: auth.session.user.id,
+        payment_type: inv ? (inv.invoice_type === "deposit" ? "deposit" : inv.invoice_type === "extra" ? "extra" : "milestone") : "other",
+        amount: Number(f.amount), method: f.method, paid_at: new Date(f.paidAt).toISOString(), status: "confirmed",
+      }).select("id").single();
+      if (pay.error || !pay.data) throw new Error(pay.error?.message ?? "Payment not saved");
+      let documentId: string | null = null;
+      if (file) {
+        documentId = await uploadDocument({ projectId, title: `${t.client.receipt} · ${inv?.invoice_no ?? f.paidAt}`, category: "receipt", file, share: true, userId: auth.session.user.id });
+      }
+      const rc = await supabase.from("receipts").insert({ payment_id: pay.data.id, issued_by: auth.session.user.id, document_id: documentId });
+      if (rc.error) throw new Error(rc.error.message);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title={t.portalAdmin.recordPayment}
+      footer={<><Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button><Button type="submit" form="pay-form" loading={busy}>{t.app.save}</Button></>}>
+      <form id="pay-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+        {error && <div className="sm:col-span-2"><Alert tone="error">{error}</Alert></div>}
+        <div className="sm:col-span-2">
+          <Field label={t.portalAdmin.invoice} htmlFor="pay-inv">
+            <Select id="pay-inv" value={f.invoice} onChange={(e) => {
+              const inv = invoices.find((i) => i.id === e.target.value);
+              setF((x) => ({ ...x, invoice: e.target.value, amount: inv ? String(Number(inv.amount) - Number(inv.amount_paid)) : x.amount }));
+            }}>
+              <option value="">{t.portalAdmin.noInvoice}</option>
+              {open.map((i) => <option key={i.id} value={i.id}>{i.invoice_no} · {money(Number(i.amount) - Number(i.amount_paid))}</option>)}
+            </Select>
+          </Field>
+        </div>
+        <Field label={t.common.amount} htmlFor="pay-amount"><Input id="pay-amount" type="number" min="0.01" step="0.01" required inputMode="decimal" value={f.amount} onChange={set("amount")} /></Field>
+        <Field label={t.portalAdmin.paidAt} htmlFor="pay-date"><Input id="pay-date" type="date" required value={f.paidAt} onChange={set("paidAt")} /></Field>
+        <Field label={t.portalAdmin.method} htmlFor="pay-method">
+          <Select id="pay-method" value={f.method} onChange={set("method")}>
+            {(["zaad", "edahab", "evc", "sifalo_pay", "bank", "cash"] as const).map((m) => <option key={m} value={m}>{t.portalAdmin.methods[m]}</option>)}
+          </Select>
+        </Field>
+        <Field label={t.portalAdmin.receiptFile} htmlFor="pay-file"><Input id="pay-file" type="file" accept="application/pdf,image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="pt-1.5" /></Field>
+      </form>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- client of the project
+
+export function ChangeClient({ projectId, clientId, onChanged }: { projectId: string; clientId: string; onChanged: () => Promise<void> }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState(clientId);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const clients = useLoad(async () => (open ? must(await supabase.from("clients").select("id, name").order("name")) : []), [open]);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    const { error } = await supabase.from("projects").update({ client_id: value }).eq("id", projectId);
+    setBusy(false);
+    if (error) return setError(error.message);
+    setOpen(false);
+    await onChanged();
+  }
+
+  return (
+    <>
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}><UserRoundCog className="h-4 w-4" /> {t.portalAdmin.changeClient}</Button>
+      <Modal open={open} onClose={() => setOpen(false)} title={t.portalAdmin.changeClient}
+        footer={<><Button variant="secondary" onClick={() => setOpen(false)}>{t.app.cancel}</Button><Button onClick={save} loading={busy} disabled={value === clientId}>{t.app.save}</Button></>}>
+        {error && <div className="mb-3"><Alert tone="error">{error}</Alert></div>}
+        <Field label={t.common.client} htmlFor="cc-client">
+          <Select id="cc-client" value={value} onChange={(e) => setValue(e.target.value)}>
+            {clients.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Select>
+        </Field>
+      </Modal>
+    </>
+  );
+}
+

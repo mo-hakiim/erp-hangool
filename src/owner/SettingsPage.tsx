@@ -64,6 +64,12 @@ export function SettingsPage() {
             <Field label={t.common.email} htmlFor="c-email"><Input id="c-email" type="email" value={s.company.email} onChange={setCompany("email")} /></Field>
             <Field label={t.settings.address} htmlFor="c-address"><Input id="c-address" value={s.company.address} onChange={setCompany("address")} /></Field>
             <Field label={t.settings.taxId} htmlFor="c-tax"><Input id="c-tax" value={s.company.tax_id} onChange={setCompany("tax_id")} /></Field>
+            <div className="sm:col-span-2 border-t border-neutral-100 pt-4">
+              <p className="text-sm font-semibold text-neutral-800">{t.settings.merchants}</p>
+              <p className="text-xs text-neutral-500">{t.settings.merchantsHint}</p>
+            </div>
+            <Field label={t.settings.zaadMerchant} htmlFor="c-zaad"><Input id="c-zaad" inputMode="numeric" value={s.company.zaad_merchant ?? ""} onChange={setCompany("zaad_merchant")} /></Field>
+            <Field label={t.settings.edahabMerchant} htmlFor="c-edahab"><Input id="c-edahab" inputMode="numeric" value={s.company.edahab_merchant ?? ""} onChange={setCompany("edahab_merchant")} /></Field>
           </div>
         </Section>
         <Section title={t.settings.approvals}>

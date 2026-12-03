@@ -3,7 +3,7 @@ import { Power, ShieldCheck, ShieldOff, UserPlus, Users } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth, type RoleCode } from "@/auth/AuthProvider";
 import { fmt, useI18n } from "@/i18n";
-import { timeAgo } from "@/lib/format";
+import { passwordStrongEnough, timeAgo } from "@/lib/format";
 import { Alert, Badge, Button, Field, Input, PageHeader, Spinner } from "@/components/ui";
 import { LiveBadge, Modal, Select, StatCard, StatusBadge } from "@/components/blocks";
 import { DataTable, type Column } from "@/components/DataTable";
@@ -100,7 +100,7 @@ export function StaffPage() {
             { key: "active", label: t.common.status, options: [{ value: "active", label: t.status.active }, { value: "inactive", label: t.status.inactive }], match: (p, v) => (v === "active") === p.is_active },
           ]} />
       )}
-      {inviting && <InviteModal onClose={() => setInviting(false)} onDone={async (email) => { setInviting(false); setMsg({ tone: "success", text: fmt(t.staff.inviteSent, { email }) }); await reload(); }} friendly={friendly} />}
+      {inviting && <InviteModal onClose={() => setInviting(false)} onDone={async (text) => { setInviting(false); setMsg({ tone: "success", text }); await reload(); }} friendly={friendly} />}
       {editing && <RolesModal person={editing} onClose={() => setEditing(null)} onDone={async () => { setEditing(null); setMsg({ tone: "success", text: t.staff.rolesSaved }); await reload(); }} friendly={friendly} />}
     </div>
   );
@@ -150,53 +150,94 @@ function RolesModal({ person, onClose, onDone, friendly }: { person: Person; onC
   );
 }
 
-function InviteModal({ onClose, onDone, friendly }: { onClose: () => void; onDone: (email: string) => void; friendly: (m: string) => string }) {
+function InviteModal({ onClose, onDone, friendly }: { onClose: () => void; onDone: (msg: string) => void; friendly: (m: string) => string }) {
   const { t } = useI18n();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
   const [roles, setRoles] = useState<RoleCode[]>([]);
-  const [clientId, setClientId] = useState("");
+  const [clientId, setClientId] = useState("__new__");
+  const [mode, setMode] = useState<"invite" | "create">("create");
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const clients = useLoad(async () => must(await supabase.from("clients").select("id, name, user_id").is("user_id", null).order("name")));
 
+  // 12 characters, letters + digits, no look-alike characters (easy to read out over the phone).
+  const generate = () => {
+    const a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+    const bytes = crypto.getRandomValues(new Uint8Array(12));
+    let p = Array.from(bytes, (b) => a[b % a.length]).join("");
+    if (!/\d/.test(p)) p = p.slice(0, 11) + "7";
+    setPassword(p);
+  };
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (roles.length === 0) return setError(t.staff.pickRole);
+    if (mode === "create" && !passwordStrongEnough(password)) return setError(t.auth.passwordWeak);
     setBusy(true);
     setError(null);
+    const isClient = roles.includes("client");
     const res = await callAdmin({
-      action: "invite", email: email.trim(), full_name: name.trim(), roles,
-      client_id: roles.includes("client") ? clientId || null : null,
+      action: mode, email: email.trim(), full_name: name.trim(), phone: phone.trim(), roles,
+      password: mode === "create" ? password : undefined,
+      client_id: isClient && clientId !== "__new__" ? clientId || null : null,
+      new_client: isClient && clientId === "__new__", address: address.trim(),
       redirect_to: `${window.location.origin}/reset-password`,
     });
     setBusy(false);
     if (res.error) return setError(friendly(res.error));
-    onDone(email.trim());
+    onDone(mode === "create" ? fmt(t.portalAdmin.created, { email: email.trim() }) : fmt(t.staff.inviteSent, { email: email.trim() }));
   }
 
   return (
     <Modal open onClose={onClose} title={t.staff.inviteTitle} wide
-      footer={<><Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button><Button type="submit" form="invite-form" loading={busy}>{t.staff.sendInvite}</Button></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button><Button type="submit" form="invite-form" loading={busy}>{mode === "create" ? t.common.create : t.staff.sendInvite}</Button></>}>
       <form id="invite-form" onSubmit={submit} className="space-y-4">
-        <p className="text-sm text-neutral-600">{t.staff.inviteHint}</p>
         {error && <Alert tone={error === t.staff.functionMissing ? "warning" : "error"}>{error}</Alert>}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t.staff.fullName} htmlFor="inv-name"><Input id="inv-name" required value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label={t.common.email} htmlFor="inv-email"><Input id="inv-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+          <Field label={t.common.phone} htmlFor="inv-phone"><Input id="inv-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
         </div>
         <div>
-          <p className="mb-2 text-sm font-medium text-neutral-700">{t.staff.roles}</p>
+          <p className="mb-2 text-sm font-semibold text-neutral-700">{t.staff.roles}</p>
           <RolePicker value={roles} onChange={setRoles} />
         </div>
         {roles.includes("client") && (
-          <Field label={t.staff.linkClient} htmlFor="inv-client">
-            <Select id="inv-client" value={clientId} onChange={(e) => setClientId(e.target.value)}>
-              <option value="">{t.staff.linkClientNone}</option>
-              {clients.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t.staff.linkClient} htmlFor="inv-client">
+              <Select id="inv-client" value={clientId} onChange={(e) => setClientId(e.target.value)}>
+                <option value="__new__">{t.portalAdmin.newClient}</option>
+                <option value="">{t.staff.linkClientNone}</option>
+                {clients.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            </Field>
+            {clientId === "__new__" && (
+              <Field label={t.portalAdmin.address} htmlFor="inv-address"><Input id="inv-address" value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
+            )}
+          </div>
         )}
+        <fieldset className="space-y-2 rounded-xl border border-neutral-200 p-4">
+          <legend className="px-1 text-sm font-semibold text-neutral-700">{t.portalAdmin.createMode}</legend>
+          {(["create", "invite"] as const).map((m) => (
+            <label key={m} className="flex items-start gap-2 text-sm text-neutral-700">
+              <input type="radio" name="inv-mode" className="mt-0.5 h-4 w-4" checked={mode === m} onChange={() => setMode(m)} />
+              <span><span className="font-semibold">{m === "create" ? t.portalAdmin.modePassword : t.portalAdmin.modeInvite}</span>
+                <span className="block text-xs text-neutral-500">{m === "create" ? t.portalAdmin.modePasswordHint : t.portalAdmin.modeInviteHint}</span></span>
+            </label>
+          ))}
+          {mode === "create" && (
+            <div className="flex items-end gap-2 pt-2">
+              <div className="flex-1"><Field label={t.portalAdmin.tempPassword} htmlFor="inv-pw" hint={t.auth.passwordRules}>
+                <Input id="inv-pw" required autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className="font-mono" />
+              </Field></div>
+              <Button type="button" variant="secondary" className="mb-5" onClick={generate}>{t.portalAdmin.generate}</Button>
+            </div>
+          )}
+        </fieldset>
       </form>
     </Modal>
   );

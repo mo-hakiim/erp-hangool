@@ -15,6 +15,7 @@ export function RequireAuth() {
   if (auth.status === "signedOut") return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   if (auth.status === "needsMfa") return <Navigate to="/mfa" replace />;
   if (auth.status === "needsMfaSetup") return <Navigate to="/mfa/setup" replace />;
+  if (auth.status === "needsPasswordChange") return <Navigate to="/new-password" replace />;
   return <Outlet />;
 }
 

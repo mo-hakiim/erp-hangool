@@ -119,3 +119,38 @@ After that, the owner adds everyone else from **Staff & Roles** in the app.
   and one person cannot approve two steps of the same request.
 - The `service_role` key is never used in the app or stored in the repo. It exists only as a
   Supabase Edge Function secret (stage 2/3, Staff & Roles invitations).
+
+## 5. Client portal (`/client`)
+
+Hangool's customers sign in at the same address. A client account (role `client`, linked to a row in
+`clients`) always lands on `/client` and is sent back there from any staff page; Row Level Security
+limits every query and every file to that client's own projects.
+
+**What the client sees:** home (contract value, amount paid, balance), project progress + milestones +
+site photos, invoices (paid / unpaid / overdue) with "Pay now", payment history with receipts,
+documents shared with them, requests (questions / change requests / complaints) with Hangool's
+replies, contact (WhatsApp +252 63 637888, company phone and email from Settings), profile.
+
+**Staff side (owner / general manager):**
+- *Staff & roles → Invite person*, tick **Client**: create a new client record or link an existing one.
+  Choose **Set a temporary password** (no email; the client must choose their own password at first
+  sign-in) or **Send an invite email**.
+- *Project page*: Change client · Stages (progress / milestones) · Photos (upload, show / hide for the
+  client) · Documents (upload, share with the client) · Financials (New invoice, Record payment with an
+  optional receipt file — the receipt number is automatic).
+- *Client requests*: read, reply and set the status. New requests notify the owner and general manager.
+- *Settings*: ZAAD / eDahab merchant numbers shown next to unpaid invoices.
+
+**Online payment later (Sifalo Pay):** `supabase/functions/pay-invoice` is a ready stub (not deployed).
+Put the gateway keys in Supabase secrets, finish `createCheckout()`, add a confirmation webhook, deploy,
+then set `VITE_ONLINE_PAYMENTS=on` in Vercel. No payment keys ever go in the frontend.
+
+**Demo client (test project):** `node scripts/create-demo-client.mjs` creates
+`client.demo@hangooldevelopment.com` (password: `DEMO_CLIENT_PASSWORD` in `.env.local`) with a project,
+5 milestones, 3 invoices (paid / overdue / unpaid), 2 photos, a contract and a receipt.
+
+**Deploying the updated `admin-staff` function** (needed for temporary passwords and new client records):
+```
+npx supabase login
+npx supabase functions deploy admin-staff --project-ref bsashnlrwflpiwcnmlxh --use-api
+```

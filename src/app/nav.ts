@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, HardHat, CheckSquare, Wallet, Users, ShoppingCart, Boxes, UserCheck, Building2,
-  Megaphone, BarChart3, FileText, Bell, ShieldCheck, ScrollText, Settings, Home, UserCircle,
+  Megaphone, MessagesSquare, BarChart3, FileText, Bell, ShieldCheck, ScrollText, Settings, Home, UserCircle,
 } from "lucide-react";
 import type { AuthContextValue } from "@/auth/AuthProvider";
 import type { Dictionary } from "@/i18n/en";
@@ -42,6 +42,7 @@ export const navItems: NavItem[] = [
   { key: "marketing", path: "/owner/marketing", icon: Megaphone, allow: management, group: "business" },
   { key: "reports", path: "/owner/reports", icon: BarChart3, allow: management, group: "business" },
   { key: "documents", path: "/owner/documents", icon: FileText, allow: management, group: "business" },
+  { key: "requests", path: "/owner/requests", icon: MessagesSquare, allow: management, group: "main" },
   { key: "staff", path: "/owner/staff", icon: ShieldCheck, allow: access.ownerOnly, group: "admin" },
   { key: "audit", path: "/owner/audit", icon: ScrollText, allow: access.audit, group: "admin" },
   { key: "settings", path: "/owner/settings", icon: Settings, allow: access.ownerOnly, group: "admin" },

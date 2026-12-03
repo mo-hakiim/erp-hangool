@@ -11,6 +11,7 @@ Hangool Construction ERP — React + TypeScript + Supabase.
 - [x] **Stage 2 — foundation**: email + password sign-in, forgot / reset / change password,
   TOTP 2FA (setup, sign-in challenge, optional company-wide requirement), app shell with a role-based
   sidebar, notifications bell (live), user menu, phone layout, role guard on every page.
+- [x] **Client portal** (`/client`, mobile-first): home totals, project progress, milestones and photos, invoices with Pay now (placeholder ready for Sifalo Pay), receipts, documents, requests with replies, contact, profile. Staff tools on the project page and a Client requests screen.
 - [x] **Stage 3 — owner / CEO portal**: all 16 screens. Live: Projects (+ stages), Approvals Center,
   Notifications, Staff & roles (Edge Function `admin-staff`), Audit log, Settings. The rest use sample
   data from `src/demo/ownerDemo.ts` with a "Demo data" badge. Tables are searchable, filterable,

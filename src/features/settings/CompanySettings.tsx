@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/i18n";
 
-export type CompanyInfo = { name: string; phone: string; email: string; address: string; tax_id: string; logo_url: string | null };
+export type CompanyInfo = { name: string; phone: string; email: string; address: string; tax_id: string; logo_url: string | null; zaad_merchant?: string; edahab_merchant?: string };
 export type CompanySettings = {
   company: CompanyInfo;
   currency: { code: string; symbol: string };

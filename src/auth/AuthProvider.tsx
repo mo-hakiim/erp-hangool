@@ -7,7 +7,7 @@ export type RoleCode =
   | "project_manager" | "site_engineer" | "site_supervisor" | "qs" | "architect" | "marketing"
   | "real_estate_officer" | "employee" | "client";
 
-export type Profile = { id: string; full_name: string; email: string; phone: string | null; is_active: boolean };
+export type Profile = { id: string; full_name: string; email: string; phone: string | null; is_active: boolean; must_change_password: boolean };
 export type Permission = { area: string; can_write: boolean; scope: "all" | "assigned" };
 
 export type AuthStatus =
@@ -15,6 +15,7 @@ export type AuthStatus =
   | "signedOut"
   | "needsMfa"        // has a verified TOTP factor, session is still aal1
   | "needsMfaSetup"   // staff, company requires 2FA, no factor yet
+  | "needsPasswordChange" // signed in with a temporary password set by staff
   | "ready";
 
 export type BlockReason = "inactive" | "noRoles" | null;
@@ -56,7 +57,7 @@ async function loadState(session: Session | null): Promise<AuthState> {
   const totpFactor = factors?.totp?.find((f) => f.status === "verified") ?? null;
 
   const [{ data: profile }, { data: roles }] = await Promise.all([
-    supabase.from("profiles").select("id, full_name, email, phone, is_active").eq("id", session.user.id).maybeSingle(),
+    supabase.from("profiles").select("id, full_name, email, phone, is_active, must_change_password").eq("id", session.user.id).maybeSingle(),
     supabase.rpc("my_roles"),
   ]);
   const roleList = ((roles as string[] | null) ?? []) as RoleCode[];
@@ -84,6 +85,7 @@ async function loadState(session: Session | null): Promise<AuthState> {
   const requireStaff2fa = req?.value === true;
   const state: AuthState = { ...base, permissions: (perms as Permission[] | null) ?? [], requireStaff2fa, status: "ready" };
   if (isStaff && requireStaff2fa && !totpFactor) state.status = "needsMfaSetup";
+  else if ((profile as Profile | null)?.must_change_password) state.status = "needsPasswordChange";
   return state;
 }
 
