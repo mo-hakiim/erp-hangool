@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 import { ShieldOff } from "lucide-react";
-import { homePathFor, useAuth } from "@/auth/AuthProvider";
+import { homePathFor, useAuth, type AuthContextValue } from "@/auth/AuthProvider";
 import { useI18n } from "@/i18n";
 import { Spinner } from "@/components/ui";
 import type { Access } from "./nav";
@@ -54,4 +54,29 @@ export function NotFound() {
 export function HomeRedirect() {
   const auth = useAuth();
   return <Navigate to={homePathFor(auth.roles)} replace />;
+}
+
+/**
+ * Where a non-owner lands when they open an owner address (e.g. an older notification link such as
+ * /owner/approvals?id=…): the same screen in their own portal, if there is one.
+ */
+export function ownerPathFallback(path: string, a: Pick<AuthContextValue, "hasRole">): string | null {
+  if (a.hasRole("general_manager")) {
+    const m = path.replace(/^\/owner/, "/manager");
+    return /^\/manager(\/(projects(\/[^/]+)?|approvals|requests))?\/?$/.test(m) ? m : null;
+  }
+  if (a.hasRole("finance")) {
+    if (path === "/owner/approvals") return "/finance/expenses";
+    if (path === "/owner" || path === "/owner/finance") return "/finance";
+  }
+  return null;
+}
+
+/** Owner portal pages: the owner only. Others are sent to their own portal's copy of the page, or see "no access". */
+export function OwnerOnly({ children }: { children: ReactNode }) {
+  const auth = useAuth();
+  const location = useLocation();
+  if (auth.hasRole("owner")) return <>{children}</>;
+  const target = ownerPathFallback(location.pathname, auth);
+  return target ? <Navigate to={target + location.search} replace /> : <NoAccess />;
 }

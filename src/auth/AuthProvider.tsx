@@ -164,7 +164,9 @@ export function useAuth() {
 
 /** Where a person lands after signing in. */
 export function homePathFor(roles: RoleCode[]) {
-  if (roles.includes("owner") || roles.includes("general_manager")) return "/owner";
+  if (roles.includes("owner")) return "/owner";
+  if (roles.includes("general_manager")) return "/manager";
+  if (roles.includes("finance")) return "/finance";
   if (roles.includes("client") && roles.length === 1) return "/client";
   return "/home";
 }

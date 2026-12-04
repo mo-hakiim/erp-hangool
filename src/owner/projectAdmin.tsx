@@ -30,14 +30,14 @@ async function compressImage(file: File): Promise<Blob> {
   }
 }
 
-async function openSigned(bucket: "documents" | "project-photos", path: string) {
+export async function openSigned(bucket: "documents" | "project-photos", path: string) {
   const win = window.open("", "_blank");
   const { data } = await supabase.storage.from(bucket).createSignedUrl(path, 600);
   if (data?.signedUrl && win) win.location.href = data.signedUrl; else win?.close();
 }
 
 /** Creates a document (+ version 1 + file) on a project; optionally shares it with the client role. */
-export async function uploadDocument(opts: { projectId: string; title: string; category: string; file: File; share: boolean; userId: string }) {
+export async function uploadDocument(opts: { projectId: string | null; title: string; category: string; file: File; share: boolean; userId: string }) {
   // The id is made here: reading a just-inserted document back in the same request is refused by its access rule.
   const doc = { id: crypto.randomUUID() };
   const { error } = await supabase.from("documents")
@@ -256,8 +256,30 @@ export function DocumentsPanel({ projectId }: { projectId: string }) {
 }
 
 // ---------------------------------------------------------------- invoices & payments
+// Used on the project page (fixed project) and in the Finance portal (project picked in the form).
 
 type Inv = { id: string; invoice_no: string; invoice_type: string; amount: number; amount_paid: number; status: string };
+export type InvoiceRecord = Inv & { project_id: string; client_id: string; stage_id: string | null; description: string | null; due_date: string | null };
+type ProjectOption = { id: string; code: string; name: string; client_id: string };
+
+/** Projects to choose from in money forms (only loaded when no project is fixed). */
+function useProjectOptions(enabled: boolean) {
+  return useLoad(async () => (enabled
+    ? must(await supabase.from("projects").select("id, code, name, client_id").order("code", { ascending: false })) as ProjectOption[]
+    : []), [enabled]);
+}
+
+function ProjectPicker({ id, value, onChange, projects }: { id: string; value: string; onChange: (v: string) => void; projects: ProjectOption[] }) {
+  const { t } = useI18n();
+  return (
+    <Field label={t.common.project} htmlFor={id}>
+      <Select id={id} required value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{t.staffPortal.chooseProject}</option>
+        {projects.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
+      </Select>
+    </Field>
+  );
+}
 
 export function FinanceActions({ projectId, clientId, stages, invoices, onChanged }: {
   projectId: string; clientId: string; stages: Array<{ id: string; name: string }>; invoices: Inv[]; onChanged: () => Promise<void>;
@@ -274,73 +296,123 @@ export function FinanceActions({ projectId, clientId, stages, invoices, onChange
   );
 }
 
-function InvoiceModal({ projectId, clientId, stages, onClose, onSaved }: { projectId: string; clientId: string; stages: Array<{ id: string; name: string }>; onClose: () => void; onSaved: () => void }) {
+/**
+ * New or edit invoice. Rules: amount and kind can change only while the invoice is a draft (an issued invoice is
+ * already in the ledger); an issued invoice keeps its amount and can be cancelled only if nothing was paid.
+ */
+export function InvoiceModal({ projectId, clientId, stages, invoice, onClose, onSaved }: {
+  projectId?: string; clientId?: string; stages?: Array<{ id: string; name: string }>; invoice?: InvoiceRecord;
+  onClose: () => void; onSaved: () => void;
+}) {
   const { t } = useI18n();
   const auth = useAuth();
-  const [f, setF] = useState({ kind: "milestone", description: "", amount: "", due: "", stage: "", issue: "pending" });
+  const fixed = Boolean(projectId || invoice);
+  const projects = useProjectOptions(!fixed);
+  const [f, setF] = useState({
+    project: invoice?.project_id ?? projectId ?? "", kind: invoice?.invoice_type ?? "milestone", description: invoice?.description ?? "",
+    amount: invoice ? String(invoice.amount) : "", due: invoice?.due_date ?? "", stage: invoice?.stage_id ?? "",
+    issue: invoice?.status ?? "pending",
+  });
+  const stageList = useLoad(async () => {
+    if (stages && f.project === projectId) return stages;
+    if (!f.project) return [];
+    return must(await supabase.from("stages").select("id, name").eq("project_id", f.project).order("seq")) as Array<{ id: string; name: string }>;
+  }, [f.project]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const draft = !invoice || invoice.status === "draft";
+  const canCancel = invoice && invoice.status !== "cancelled" && Number(invoice.amount_paid) === 0;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { error } = await supabase.from("invoices").insert({
-      project_id: projectId, client_id: clientId, invoice_type: f.kind, description: f.description.trim() || null,
-      amount: Number(f.amount), due_date: f.due || null, stage_id: f.stage || null, status: f.issue, created_by: auth.session?.user.id,
-    });
+    const common = { description: f.description.trim() || null, due_date: f.due || null, stage_id: f.stage || null };
+    let res;
+    if (invoice) {
+      res = await supabase.from("invoices").update(draft
+        ? { ...common, invoice_type: f.kind, amount: Number(f.amount), status: f.issue }
+        : { ...common, ...(f.issue === "cancelled" ? { status: "cancelled" } : {}) }).eq("id", invoice.id);
+    } else {
+      const client = clientId ?? projects.data?.find((p) => p.id === f.project)?.client_id;
+      res = await supabase.from("invoices").insert({
+        ...common, project_id: f.project, client_id: client, invoice_type: f.kind, amount: Number(f.amount),
+        status: f.issue, created_by: auth.session?.user.id,
+      });
+    }
     setBusy(false);
-    if (error) return setError(error.message);
+    if (res.error) return setError(res.error.message);
     onSaved();
   }
 
   return (
-    <Modal open onClose={onClose} title={t.portalAdmin.newInvoice}
+    <Modal open onClose={onClose} title={invoice ? `${t.staffPortal.editInvoice} · ${invoice.invoice_no}` : t.portalAdmin.newInvoice}
       footer={<><Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button><Button type="submit" form="inv-form" loading={busy}>{t.app.save}</Button></>}>
       <form id="inv-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
         {error && <div className="sm:col-span-2"><Alert tone="error">{error}</Alert></div>}
+        {!fixed && <div className="sm:col-span-2"><ProjectPicker id="inv-project" value={f.project} onChange={(v) => setF((x) => ({ ...x, project: v, stage: "" }))} projects={projects.data ?? []} /></div>}
+        {invoice && !draft && <div className="sm:col-span-2"><Alert tone="info">{t.staffPortal.issuedLocked}</Alert></div>}
         <Field label={t.portalAdmin.invoiceKind} htmlFor="inv-kind">
-          <Select id="inv-kind" value={f.kind} onChange={set("kind")}>
+          <Select id="inv-kind" value={f.kind} onChange={set("kind")} disabled={!draft}>
             {(["deposit", "milestone", "extra"] as const).map((k) => <option key={k} value={k}>{t.portalAdmin.kinds[k]}</option>)}
           </Select>
         </Field>
         <Field label={t.portalAdmin.stage} htmlFor="inv-stage">
           <Select id="inv-stage" value={f.stage} onChange={set("stage")}>
             <option value="">{t.portalAdmin.noStage}</option>
-            {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            {(stageList.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </Select>
         </Field>
         <div className="sm:col-span-2"><Field label={t.common.description} htmlFor="inv-desc"><Input id="inv-desc" value={f.description} maxLength={160} onChange={set("description")} /></Field></div>
-        <Field label={t.common.amount} htmlFor="inv-amount"><Input id="inv-amount" type="number" min="0.01" step="0.01" required inputMode="decimal" value={f.amount} onChange={set("amount")} /></Field>
+        <Field label={t.common.amount} htmlFor="inv-amount"><Input id="inv-amount" type="number" min="0.01" step="0.01" required inputMode="decimal" value={f.amount} onChange={set("amount")} disabled={!draft} /></Field>
         <Field label={t.finance.dueDate} htmlFor="inv-due"><Input id="inv-due" type="date" value={f.due} onChange={set("due")} /></Field>
         <div className="space-y-2 sm:col-span-2">
-          {(["pending", "draft"] as const).map((v) => (
+          {draft && (["pending", "draft"] as const).map((v) => (
             <label key={v} className="flex items-center gap-2 text-sm text-neutral-700">
               <input type="radio" name="inv-issue" className="h-4 w-4" checked={f.issue === v} onChange={() => setF((x) => ({ ...x, issue: v }))} />
               {v === "pending" ? t.portalAdmin.issueNow : t.portalAdmin.keepDraft}
             </label>
           ))}
+          {!draft && canCancel && (
+            <label className="flex items-center gap-2 text-sm text-red-700">
+              <input type="checkbox" className="h-4 w-4" checked={f.issue === "cancelled"} onChange={(e) => setF((x) => ({ ...x, issue: e.target.checked ? "cancelled" : invoice!.status }))} />
+              {t.staffPortal.cancelInvoice}
+            </label>
+          )}
         </div>
       </form>
     </Modal>
   );
 }
 
-function PaymentModal({ projectId, clientId, invoices, onClose, onSaved }: { projectId: string; clientId: string; invoices: Inv[]; onClose: () => void; onSaved: () => void }) {
+export function PaymentModal({ projectId, clientId, invoices, onClose, onSaved }: {
+  projectId?: string; clientId?: string; invoices?: Inv[]; onClose: () => void; onSaved: () => void;
+}) {
   const { t } = useI18n();
   const auth = useAuth();
   const { money } = useCompany();
-  const open = invoices.filter((i) => i.status !== "cancelled" && i.status !== "draft" && i.amount_paid < i.amount);
-  const first = open[0];
-  const [f, setF] = useState({
-    invoice: first?.id ?? "", amount: first ? String(Number(first.amount) - Number(first.amount_paid)) : "",
-    method: "zaad", paidAt: new Date().toISOString().slice(0, 10),
-  });
+  const projects = useProjectOptions(!projectId);
+  const [project, setProject] = useState(projectId ?? "");
+  const invList = useLoad(async () => {
+    if (invoices && project === projectId) return invoices;
+    if (!project) return [];
+    return (must(await supabase.from("invoices").select("id, invoice_no, invoice_type, amount, amount_paid, status").eq("project_id", project)) as Inv[])
+      .map((i) => ({ ...i, amount: Number(i.amount), amount_paid: Number(i.amount_paid) }));
+  }, [project]);
+  const open = (invList.data ?? []).filter((i) => i.status !== "cancelled" && i.status !== "draft" && i.amount_paid < i.amount);
+  const [f, setF] = useState({ invoice: "", amount: "", method: "zaad", paidAt: new Date().toISOString().slice(0, 10) });
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+
+  // Pre-select the first open invoice once the list is known.
+  useEffect(() => {
+    const first = open[0];
+    setF((x) => ({ ...x, invoice: first?.id ?? "", amount: first ? String(first.amount - first.amount_paid) : "" }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invList.data]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -348,16 +420,17 @@ function PaymentModal({ projectId, clientId, invoices, onClose, onSaved }: { pro
     setBusy(true);
     setError(null);
     try {
-      const inv = invoices.find((i) => i.id === f.invoice);
+      const client = clientId ?? projects.data?.find((p) => p.id === project)?.client_id;
+      const inv = open.find((i) => i.id === f.invoice);
       const pay = await supabase.from("payments").insert({
-        client_id: clientId, project_id: projectId, invoice_id: inv?.id ?? null, recorded_by: auth.session.user.id,
+        client_id: client, project_id: project, invoice_id: inv?.id ?? null, recorded_by: auth.session.user.id,
         payment_type: inv ? (inv.invoice_type === "deposit" ? "deposit" : inv.invoice_type === "extra" ? "extra" : "milestone") : "other",
         amount: Number(f.amount), method: f.method, paid_at: new Date(f.paidAt).toISOString(), status: "confirmed",
       }).select("id").single();
       if (pay.error || !pay.data) throw new Error(pay.error?.message ?? "Payment not saved");
       let documentId: string | null = null;
       if (file) {
-        documentId = await uploadDocument({ projectId, title: `${t.client.receipt} · ${inv?.invoice_no ?? f.paidAt}`, category: "receipt", file, share: true, userId: auth.session.user.id });
+        documentId = await uploadDocument({ projectId: project, title: `${t.client.receipt} · ${inv?.invoice_no ?? f.paidAt}`, category: "receipt", file, share: true, userId: auth.session.user.id });
       }
       const rc = await supabase.from("receipts").insert({ payment_id: pay.data.id, issued_by: auth.session.user.id, document_id: documentId });
       if (rc.error) throw new Error(rc.error.message);
@@ -374,14 +447,15 @@ function PaymentModal({ projectId, clientId, invoices, onClose, onSaved }: { pro
       footer={<><Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button><Button type="submit" form="pay-form" loading={busy}>{t.app.save}</Button></>}>
       <form id="pay-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
         {error && <div className="sm:col-span-2"><Alert tone="error">{error}</Alert></div>}
+        {!projectId && <div className="sm:col-span-2"><ProjectPicker id="pay-project" value={project} onChange={setProject} projects={projects.data ?? []} /></div>}
         <div className="sm:col-span-2">
           <Field label={t.portalAdmin.invoice} htmlFor="pay-inv">
             <Select id="pay-inv" value={f.invoice} onChange={(e) => {
-              const inv = invoices.find((i) => i.id === e.target.value);
-              setF((x) => ({ ...x, invoice: e.target.value, amount: inv ? String(Number(inv.amount) - Number(inv.amount_paid)) : x.amount }));
+              const inv = open.find((i) => i.id === e.target.value);
+              setF((x) => ({ ...x, invoice: e.target.value, amount: inv ? String(inv.amount - inv.amount_paid) : x.amount }));
             }}>
               <option value="">{t.portalAdmin.noInvoice}</option>
-              {open.map((i) => <option key={i.id} value={i.id}>{i.invoice_no} · {money(Number(i.amount) - Number(i.amount_paid))}</option>)}
+              {open.map((i) => <option key={i.id} value={i.id}>{i.invoice_no} · {money(i.amount - i.amount_paid)}</option>)}
             </Select>
           </Field>
         </div>

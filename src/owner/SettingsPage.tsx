@@ -31,6 +31,7 @@ export function SettingsPage() {
     const names = stageText.split(",").map((x) => x.trim()).filter(Boolean);
     const before: Record<string, unknown> = {
       company: settings.company, currency: settings.currency, payment_two_approval_threshold: settings.threshold,
+      expense_approval_limit: settings.expenseLimit, manager_approval_limit: settings.managerLimit,
       require_staff_2fa: settings.require2fa, default_stage_names: settings.stageNames,
     };
     // Only write keys that changed, so the audit log stays meaningful.
@@ -38,6 +39,8 @@ export function SettingsPage() {
       { key: "company", value: s.company },
       { key: "currency", value: s.currency },
       { key: "payment_two_approval_threshold", value: Math.max(0, Number(s.threshold) || 0) },
+      { key: "expense_approval_limit", value: Math.max(0, Number(s.expenseLimit) || 0) },
+      { key: "manager_approval_limit", value: Math.max(0, Number(s.managerLimit) || 0) },
       { key: "require_staff_2fa", value: s.require2fa },
       { key: "default_stage_names", value: names.length ? names : settings.stageNames },
     ].filter((r) => JSON.stringify(r.value) !== JSON.stringify(before[r.key]))
@@ -76,6 +79,12 @@ export function SettingsPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={`${t.settings.threshold} (${s.currency.code})`} htmlFor="c-threshold" hint={t.settings.thresholdHint}>
               <Input id="c-threshold" type="number" min="0" step="1" required value={String(s.threshold)} onChange={(e) => setS((x) => ({ ...x, threshold: Number(e.target.value) }))} />
+            </Field>
+            <Field label={`${t.settings.expenseLimit} (${s.currency.code})`} htmlFor="c-exp-limit" hint={t.settings.expenseLimitHint}>
+              <Input id="c-exp-limit" type="number" min="0" step="1" required value={String(s.expenseLimit)} onChange={(e) => setS((x) => ({ ...x, expenseLimit: Number(e.target.value) }))} />
+            </Field>
+            <Field label={`${t.settings.managerLimit} (${s.currency.code})`} htmlFor="c-mgr-limit" hint={t.settings.managerLimitHint}>
+              <Input id="c-mgr-limit" type="number" min="0" step="1" required value={String(s.managerLimit)} onChange={(e) => setS((x) => ({ ...x, managerLimit: Number(e.target.value) }))} />
             </Field>
           </div>
         </Section>

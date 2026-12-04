@@ -1,11 +1,11 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { Spinner } from "@/components/ui";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "@/auth/AuthProvider";
 import { ForcePasswordPage, ForgotPasswordPage, LoginPage, MfaChallengePage, MfaSetupPage, ResetPasswordPage } from "@/auth/pages";
 import { AppShell } from "@/app/AppShell";
-import { Guard, HomeRedirect, NotFound, RequireAuth } from "@/app/guards";
-import { access, navItems, type NavItem } from "@/app/nav";
+import { Guard, HomeRedirect, NotFound, OwnerOnly, RequireAuth } from "@/app/guards";
+import { access, navItems, type Access, type NavItem } from "@/app/nav";
 import { AccountPage } from "@/pages/AccountPage";
 import { NotificationsPage } from "@/pages/NotificationsPage";
 import { StaffHomePage } from "@/pages/HomePages";
@@ -27,6 +27,17 @@ const DocumentsPage = lazy(() => import("@/owner/DocumentsPage").then((m) => ({ 
 const StaffPage = lazy(() => import("@/owner/StaffPage").then((m) => ({ default: m.StaffPage })));
 const AuditPage = lazy(() => import("@/owner/AuditPage").then((m) => ({ default: m.AuditPage })));
 const RequestsPage = lazy(() => import("@/owner/RequestsPage").then((m) => ({ default: m.RequestsPage })));
+const fin = () => import("@/staff/FinancePages");
+const mgr = () => import("@/staff/ManagerPages");
+const FinanceDashboard = lazy(() => fin().then((m) => ({ default: m.FinanceDashboard })));
+const InvoicesPage = lazy(() => fin().then((m) => ({ default: m.InvoicesPage })));
+const PaymentsPage = lazy(() => fin().then((m) => ({ default: m.PaymentsPage })));
+const ExpensesPage = lazy(() => fin().then((m) => ({ default: m.ExpensesPage })));
+const ProjectFinancesPage = lazy(() => fin().then((m) => ({ default: m.ProjectFinancesPage })));
+const FinanceReportsPage = lazy(() => fin().then((m) => ({ default: m.FinanceReportsPage })));
+const ManagerDashboard = lazy(() => mgr().then((m) => ({ default: m.ManagerDashboard })));
+const TeamPage = lazy(() => mgr().then((m) => ({ default: m.TeamPage })));
+const ManagerFinancePage = lazy(() => mgr().then((m) => ({ default: m.ManagerFinancePage })));
 const SettingsPage = lazy(() => import("@/owner/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 
 // Owner portal screens. Every route uses the same access rule as its menu item.
@@ -37,6 +48,10 @@ const ownerScreens: Partial<Record<NavItem["key"], ReactNode>> = {
   staff: <StaffPage />, audit: <AuditPage />, settings: <SettingsPage />,
 };
 const ownerRoutes = navItems.filter((i) => i.path.startsWith("/owner") && ownerScreens[i.key]);
+
+const lazyPage = (node: ReactNode) => <Suspense fallback={<Spinner />}>{node}</Suspense>;
+/** A portal: every page under it needs the same access (checked here and again by the database). */
+const portal = (allow: Access) => <Guard allow={allow}><Outlet /></Guard>;
 
 export default function App() {
   return (
@@ -69,10 +84,33 @@ export default function App() {
               <Route path="notifications" element={<NotificationsPage />} />
               <Route path="account" element={<AccountPage />} />
               {ownerRoutes.map((item) => (
-                <Route key={item.path} path={item.path.slice(1)} element={<Guard allow={item.allow}><Suspense fallback={<Spinner />}>{ownerScreens[item.key]}</Suspense></Guard>} />
+                <Route key={item.path} path={item.path.slice(1)} element={<OwnerOnly>{lazyPage(ownerScreens[item.key])}</OwnerOnly>} />
               ))}
-              <Route path="owner/projects/:id" element={<Guard allow={access.management}><Suspense fallback={<Spinner />}><ProjectDetailPage /></Suspense></Guard>} />
-              <Route path="owner/*" element={<Guard allow={access.management}><NotFound /></Guard>} />
+              <Route path="owner/projects/:id" element={<OwnerOnly>{lazyPage(<ProjectDetailPage />)}</OwnerOnly>} />
+              <Route path="owner/*" element={<OwnerOnly><NotFound /></OwnerOnly>} />
+
+              {/* Finance portal: finance and the owner. */}
+              <Route path="finance" element={portal(access.financePortal)}>
+                <Route index element={lazyPage(<FinanceDashboard />)} />
+                <Route path="invoices" element={lazyPage(<InvoicesPage />)} />
+                <Route path="payments" element={lazyPage(<PaymentsPage />)} />
+                <Route path="expenses" element={lazyPage(<ExpensesPage />)} />
+                <Route path="projects" element={lazyPage(<ProjectFinancesPage />)} />
+                <Route path="reports" element={lazyPage(<FinanceReportsPage />)} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
+
+              {/* General manager portal: the general manager and the owner. */}
+              <Route path="manager" element={portal(access.managerPortal)}>
+                <Route index element={lazyPage(<ManagerDashboard />)} />
+                <Route path="projects" element={lazyPage(<ProjectsPage />)} />
+                <Route path="projects/:id" element={lazyPage(<ProjectDetailPage />)} />
+                <Route path="requests" element={lazyPage(<RequestsPage />)} />
+                <Route path="approvals" element={lazyPage(<ApprovalsPage />)} />
+                <Route path="team" element={lazyPage(<TeamPage />)} />
+                <Route path="finance" element={lazyPage(<ManagerFinancePage />)} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
               <Route path="*" element={<NotFound />} />
             </Route>
           </Route>

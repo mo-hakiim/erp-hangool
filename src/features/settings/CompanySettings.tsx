@@ -7,6 +7,8 @@ export type CompanySettings = {
   company: CompanyInfo;
   currency: { code: string; symbol: string };
   threshold: number;
+  expenseLimit: number;
+  managerLimit: number;
   require2fa: boolean;
   stageNames: string[];
 };
@@ -15,6 +17,8 @@ const defaults: CompanySettings = {
   company: { name: "Hangool Construction", phone: "", email: "", address: "", tax_id: "", logo_url: null },
   currency: { code: "USD", symbol: "$" },
   threshold: 5000,
+  expenseLimit: 1000,
+  managerLimit: 0,
   require2fa: false,
   stageNames: ["foundation", "columns", "walls", "roof", "finishing"],
 };
@@ -25,6 +29,8 @@ export function parseSettings(rows: Array<{ key: string; value: unknown }>): Com
     company: { ...defaults.company, ...((m.get("company") as Partial<CompanyInfo>) ?? {}) },
     currency: { ...defaults.currency, ...((m.get("currency") as Partial<CompanySettings["currency"]>) ?? {}) },
     threshold: Number(m.get("payment_two_approval_threshold") ?? defaults.threshold),
+    expenseLimit: Number(m.get("expense_approval_limit") ?? defaults.expenseLimit),
+    managerLimit: Number(m.get("manager_approval_limit") ?? defaults.managerLimit),
     require2fa: m.get("require_staff_2fa") === true,
     stageNames: Array.isArray(m.get("default_stage_names")) ? (m.get("default_stage_names") as string[]) : defaults.stageNames,
   };

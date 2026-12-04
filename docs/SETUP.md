@@ -155,3 +155,29 @@ npx supabase login
 .scriptsdeploy-functions.ps1   (or the two commands below)
 npx supabase functions deploy admin-staff --project-ref bsashnlrwflpiwcnmlxh --use-api --yes
 ```
+
+## 6. Finance portal (`/finance`) and General Manager portal (`/manager`)
+
+Each role lands on its own portal after signing in; the owner keeps `/owner` and may open both portals by address.
+Every rule below is enforced by Row Level Security (migration `20261204000800_staff_portals.sql`), not just hidden buttons.
+
+**Finance** — Dashboard (money in / out this month, outstanding, overdue, cash position, 6-month chart) · Invoices
+(filter, create, edit, "Mark overdue") · Payments & receipts (record a payment, automatic receipt number, attach the
+receipt file, receipt as PDF) · Expenses (category, project or office, attachment) · Project finances (budget vs actual,
+invoiced, paid, balance) · Reports (monthly income / expenses, outstanding by client; PDF and CSV).
+Finance cannot manage staff or roles, or change projects, stages or progress.
+
+**General manager** — Dashboard (active projects and progress, behind schedule, pending approvals, open requests,
+this month's money read-only) · Projects (create, edit, client, stages, photos, documents) · Client requests ·
+Approvals · Team (assign staff to projects; no accounts or roles) · Finance (invoices, payments, project finances,
+view only). Read-only for HR, procurement, inventory, marketing and real estate; no payroll (except their own payslips).
+
+**Settings (owner)** — *Expense approval limit*: expenses Finance records at or below it are paid at once; above it they
+wait for the owner in the Approvals Center, then Finance marks them paid. *General manager approval limit*: the general
+manager may decide owner approvals up to this amount (0 = off); bigger ones stay with the owner.
+
+**Invoice rule** — an issued invoice keeps its amount, kind, project and client (it is already in the ledger): cancel it
+and issue a new one. An invoice with payments cannot be cancelled. Drafts can be changed freely.
+
+Demo logins: `finance@hangooldevelopment.com` and `manager@hangooldevelopment.com` (from `scripts/create-demo-staff.mjs`,
+password `DEMO_STAFF_PASSWORD` in `.env.local`).

@@ -1,4 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { useAuth } from "@/auth/AuthProvider";
+import { usePortalBase } from "@/app/nav";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, HardHat, Plus } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -32,6 +34,8 @@ export function ProjectsPage() {
   const { t } = useI18n();
   const { money } = useCompany();
   const navigate = useNavigate();
+  const base = usePortalBase();
+  const canEdit = useAuth().can("projects", true);
   const [creating, setCreating] = useState(false);
 
   const { data, error, loading, reload } = useLoad(async () => {
@@ -82,7 +86,7 @@ export function ProjectsPage() {
       <PageHeader
         title={t.projects.title}
         subtitle={t.projects.subtitle}
-        actions={<><LiveBadge /><Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t.projects.new}</Button></>}
+        actions={<><LiveBadge />{canEdit && <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t.projects.new}</Button>}</>}
       />
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label={t.overview.activeProjects} value={stats.active} icon={<HardHat className="h-4 w-4" />} tone="blue" />
@@ -96,7 +100,7 @@ export function ProjectsPage() {
           rows={rows}
           columns={columns}
           rowKey={(r) => r.project_id}
-          onRowClick={(r) => navigate(`/owner/projects/${r.project_id}`)}
+          onRowClick={(r) => navigate(`${base}/projects/${r.project_id}`)}
           searchPlaceholder={t.projects.searchPlaceholder}
           filters={[
             { key: "status", label: t.common.status, options: PROJECT_STATUSES.map((s) => ({ value: s, label: statusLabel(t, s) })) },
@@ -106,16 +110,27 @@ export function ProjectsPage() {
           emptyTitle={t.common.noResults}
         />
       )}
-      <CreateProjectModal open={creating} onClose={() => setCreating(false)} onCreated={async (id) => { setCreating(false); await reload(); navigate(`/owner/projects/${id}`); }} />
+      {creating && <ProjectModal onClose={() => setCreating(false)} onSaved={async (id) => { setCreating(false); await reload(); navigate(`${base}/projects/${id}`); }} />}
     </div>
   );
 }
 
-function CreateProjectModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (id: string) => void }) {
+export type EditableProject = {
+  id: string; name: string; client_id: string; manager_id: string | null; location: string | null; start_date: string | null;
+  end_date: string | null; contract_value: number; budget: number; status: string; description: string | null;
+};
+
+/** New project, or edit one (the client is changed with "Change client" on the project page). */
+export function ProjectModal({ project, onClose, onSaved }: { project?: EditableProject; onClose: () => void; onSaved: (id: string) => void }) {
+  const open = true;
   const { t } = useI18n();
   const { settings } = useCompany();
-  const [form, setForm] = useState({ name: "", client_id: "", manager_id: "", location: "", start_date: "", end_date: "", contract_value: "", budget: "", status: "design" });
-  const [defaultStages, setDefaultStages] = useState(true);
+  const [form, setForm] = useState({
+    name: project?.name ?? "", client_id: project?.client_id ?? "", manager_id: project?.manager_id ?? "", location: project?.location ?? "",
+    start_date: project?.start_date ?? "", end_date: project?.end_date ?? "", contract_value: project ? String(project.contract_value) : "",
+    budget: project ? String(project.budget) : "", status: project?.status ?? "design", description: project?.description ?? "",
+  });
+  const [defaultStages, setDefaultStages] = useState(!project);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -131,24 +146,30 @@ function CreateProjectModal({ open, onClose, onCreated }: { open: boolean; onClo
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { data, error } = await supabase.from("projects").insert({
-      name: form.name.trim(), client_id: form.client_id, manager_id: form.manager_id || null, location: form.location.trim() || null,
+    const fields = {
+      name: form.name.trim(), manager_id: form.manager_id || null, location: form.location.trim() || null,
       start_date: form.start_date || null, end_date: form.end_date || null, status: form.status,
-      contract_value: Number(form.contract_value || 0), budget: Number(form.budget || 0),
-    }).select("id, code").single();
+      contract_value: Number(form.contract_value || 0), budget: Number(form.budget || 0), description: form.description.trim() || null,
+    };
+    if (project) {
+      const { error } = await supabase.from("projects").update(fields).eq("id", project.id);
+      setBusy(false);
+      if (error) return setError(error.message);
+      return onSaved(project.id);
+    }
+    const { data, error } = await supabase.from("projects").insert({ ...fields, client_id: form.client_id }).select("id, code").single();
     if (error || !data) { setBusy(false); return setError(error?.message ?? t.app.errorTitle); }
     if (defaultStages) {
       const { error: sErr } = await supabase.rpc("create_default_stages", { p_project: data.id });
       if (sErr) { setBusy(false); return setError(sErr.message); }
     }
     setBusy(false);
-    setForm({ name: "", client_id: "", manager_id: "", location: "", start_date: "", end_date: "", contract_value: "", budget: "", status: "design" });
-    onCreated(data.id);
+    onSaved(data.id);
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={t.projects.createTitle} wide
-      footer={<><Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button><Button type="submit" form="create-project" loading={busy}>{busy ? t.common.creating : t.common.create}</Button></>}>
+    <Modal open={open} onClose={onClose} title={project ? t.staffPortal.editProject : t.projects.createTitle} wide
+      footer={<><Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button><Button type="submit" form="create-project" loading={busy}>{project ? t.app.save : busy ? t.common.creating : t.common.create}</Button></>}>
       <form id="create-project" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
         {error && <div className="sm:col-span-2"><Alert tone="error">{error}</Alert></div>}
         {lists.data && lists.data.clients.length === 0 && <div className="sm:col-span-2"><Alert tone="warning">{t.projects.noClients}</Alert></div>}
@@ -156,7 +177,7 @@ function CreateProjectModal({ open, onClose, onCreated }: { open: boolean; onClo
           <Field label={t.projects.name} htmlFor="p-name"><Input id="p-name" required value={form.name} onChange={set("name")} /></Field>
         </div>
         <Field label={t.common.client} htmlFor="p-client">
-          <Select id="p-client" required value={form.client_id} onChange={set("client_id")}>
+          <Select id="p-client" required value={form.client_id} onChange={set("client_id")} disabled={!!project}>
             <option value="">{t.projects.chooseClient}</option>
             {lists.data?.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
@@ -170,17 +191,18 @@ function CreateProjectModal({ open, onClose, onCreated }: { open: boolean; onClo
         <Field label={t.common.location} htmlFor="p-loc"><Input id="p-loc" value={form.location} onChange={set("location")} /></Field>
         <Field label={t.common.status} htmlFor="p-status">
           <Select id="p-status" value={form.status} onChange={set("status")}>
-            {PROJECT_STATUSES.filter((s) => s !== "cancelled").map((s) => <option key={s} value={s}>{statusLabel(t, s)}</option>)}
+            {PROJECT_STATUSES.filter((s) => project || s !== "cancelled").map((s) => <option key={s} value={s}>{statusLabel(t, s)}</option>)}
           </Select>
         </Field>
         <Field label={t.projects.startDate} htmlFor="p-start"><Input id="p-start" type="date" value={form.start_date} onChange={set("start_date")} /></Field>
         <Field label={t.projects.endDate} htmlFor="p-end"><Input id="p-end" type="date" min={form.start_date || undefined} value={form.end_date} onChange={set("end_date")} /></Field>
         <Field label={t.projects.contractValue} htmlFor="p-value"><Input id="p-value" type="number" min="0" step="0.01" inputMode="decimal" value={form.contract_value} onChange={set("contract_value")} /></Field>
         <Field label={t.projects.budget} htmlFor="p-budget"><Input id="p-budget" type="number" min="0" step="0.01" inputMode="decimal" value={form.budget} onChange={set("budget")} /></Field>
-        <label className="flex items-center gap-2 text-sm text-neutral-700 sm:col-span-2">
+        <div className="sm:col-span-2"><Field label={t.common.description} htmlFor="p-desc"><Input id="p-desc" maxLength={500} value={form.description} onChange={set("description")} /></Field></div>
+        {!project && <label className="flex items-center gap-2 text-sm text-neutral-700 sm:col-span-2">
           <input type="checkbox" className="h-4 w-4 rounded border-neutral-300 text-primary" checked={defaultStages} onChange={(e) => setDefaultStages(e.target.checked)} />
           {fmt(t.projects.defaultStages, { names: settings.stageNames.join(", ") })}
-        </label>
+        </label>}
       </form>
     </Modal>
   );

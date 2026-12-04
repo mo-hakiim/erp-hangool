@@ -142,7 +142,7 @@ export function ApprovalsPage() {
 function RequestDetail({ request, threshold, onDecided }: { request: Request; threshold: number; onDecided: () => Promise<void> }) {
   const { t, locale } = useI18n();
   const auth = useAuth();
-  const { money } = useCompany();
+  const { money, settings } = useCompany();
   const [rejecting, setRejecting] = useState(false);
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
@@ -151,7 +151,10 @@ function RequestDetail({ request, threshold, onDecided }: { request: Request; th
 
   const cur = request.current;
   const isRequester = request.requestedBy === auth.session?.user.id;
-  const hasRole = !!cur?.role && auth.roles.includes(cur.role.code);
+  // The general manager may also decide owner steps up to the manager approval limit (checked again by the database).
+  const managerMay = cur?.role?.code === "owner" && auth.hasRole("general_manager") && settings.managerLimit > 0
+    && Number(request.amount ?? 0) <= settings.managerLimit;
+  const hasRole = (!!cur?.role && auth.roles.includes(cur.role.code)) || managerMay;
   const canDecide = !!cur && hasRole && !isRequester;
 
   async function decide(approve: boolean) {

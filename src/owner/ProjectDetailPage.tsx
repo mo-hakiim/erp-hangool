@@ -11,6 +11,9 @@ import { DataTable } from "@/components/DataTable";
 import { BarChartCard, brandColor } from "@/components/charts";
 import { must, useLoad } from "./useQuery";
 import { ChangeClient, DocumentsPanel, FinanceActions, PhotosPanel } from "./projectAdmin";
+import { ProjectModal, type EditableProject } from "./ProjectsPage";
+import { useAuth } from "@/auth/AuthProvider";
+import { usePortalBase } from "@/app/nav";
 
 type Stage = {
   id: string; project_id: string; name: string; seq: number; planned_start: string | null; planned_end: string | null;
@@ -24,6 +27,11 @@ export function ProjectDetailPage() {
   const { t, locale } = useI18n();
   const { money } = useCompany();
   const [tab, setTab] = useState<TabKey>("overview");
+  const auth = useAuth();
+  const base = usePortalBase();
+  const canEditProject = auth.can("projects", true);
+  const canEditMoney = auth.can("finance", true);
+  const [editing, setEditing] = useState(false);
 
   const { data, error, loading, reload } = useLoad(async () => {
     const [project, summary, stages, members, boq, drawings, reports, docs, invoices, payments, approvals] = await Promise.all([
@@ -52,7 +60,7 @@ export function ProjectDetailPage() {
   if (error) return <Alert tone="error">{fmt(t.common.loadError, { msg: error })}</Alert>;
   if (!data?.project) {
     return (
-      <EmptyState title={t.projects.notFound} action={<Link to="/owner/projects" className="text-sm font-medium text-primary hover:underline">{t.projects.backToList}</Link>} />
+      <EmptyState title={t.projects.notFound} action={<Link to={`${base}/projects`} className="text-sm font-medium text-primary hover:underline">{t.projects.backToList}</Link>} />
     );
   }
 
@@ -74,13 +82,14 @@ export function ProjectDetailPage() {
 
   return (
     <div>
-      <Link to="/owner/projects" className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-neutral-600 hover:text-neutral-900">
+      <Link to={`${base}/projects`} className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-neutral-600 hover:text-neutral-900">
         <ArrowLeft className="h-4 w-4" /> {t.projects.backToList}
       </Link>
       <PageHeader
         title={p.name as string}
         subtitle={`${p.code} · ${p.client?.name ?? ""}${p.location ? ` · ${p.location}` : ""}`}
-        actions={<><LiveBadge /><StatusBadge value={p.status as string} />{s.is_delayed && <StatusBadge value="overdue" />}</>}
+        actions={<><LiveBadge /><StatusBadge value={p.status as string} />{s.is_delayed && <StatusBadge value="overdue" />}
+          {canEditProject && <Button size="sm" variant="secondary" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" /> {t.common.edit}</Button>}</>}
       />
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label={t.common.progress} value={`${s.progress_pct ?? 0}%`} hint={<ProgressBar value={Number(s.progress_pct ?? 0)} />} />
@@ -94,7 +103,7 @@ export function ProjectDetailPage() {
 
       {tab === "overview" && (
         <div className="grid gap-4 lg:grid-cols-3">
-          <Section title={t.projects.tabOverview} className="lg:col-span-2" actions={<ChangeClient projectId={id} clientId={p.client_id as string} onChanged={reload} />}>
+          <Section title={t.projects.tabOverview} className="lg:col-span-2" actions={canEditProject ? <ChangeClient projectId={id} clientId={p.client_id as string} onChanged={reload} /> : undefined}>
             <InfoGrid items={[
               { label: t.common.client, value: <>{p.client?.name}<br /><span className="text-xs text-neutral-500">{[p.client?.phone, p.client?.email].filter(Boolean).join(" · ")}</span></> },
               { label: t.projects.manager, value: p.manager?.full_name ?? t.projects.noManager },
@@ -185,9 +194,9 @@ export function ProjectDetailPage() {
 
       {tab === "finance" && (
         <div className="space-y-4">
-          <FinanceActions projectId={id} clientId={p.client_id as string} stages={data.stages}
+          {canEditMoney && <FinanceActions projectId={id} clientId={p.client_id as string} stages={data.stages}
             invoices={(data.invoices as Array<Record<string, unknown>>).map((i) => ({ id: i.id as string, invoice_no: i.invoice_no as string, invoice_type: i.invoice_type as string, amount: Number(i.amount), amount_paid: Number(i.amount_paid), status: i.status as string }))}
-            onChanged={reload} />
+            onChanged={reload} />}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard label={t.projects.invoiced} value={money(Number(s.invoiced ?? 0))} />
             <StatCard label={t.projects.collected} value={money(Number(s.collected ?? 0))} tone="green" />
@@ -221,6 +230,7 @@ export function ProjectDetailPage() {
           </Section>
         </div>
       )}
+      {editing && <ProjectModal project={p as unknown as EditableProject} onClose={() => setEditing(false)} onSaved={async () => { setEditing(false); await reload(); }} />}
     </div>
   );
 }

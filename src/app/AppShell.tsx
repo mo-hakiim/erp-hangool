@@ -63,7 +63,9 @@ function Sidebar({ onClose, collapsed = false, onToggle }: { onClose?: () => voi
     { key: "business", label: t.nav.groupBusiness },
     { key: "admin", label: t.nav.groupAdmin },
   ];
-  const portal = auth.hasRole("owner", "general_manager") ? t.shell.portalOwner : auth.isStaff ? t.shell.portalStaff : t.shell.portalClient;
+  const { pathname } = useLocation();
+  const portal = pathname.startsWith("/finance") ? t.shell.portalFinance : pathname.startsWith("/manager") ? t.shell.portalManager
+    : auth.hasRole("owner") ? t.shell.portalOwner : auth.isStaff ? t.shell.portalStaff : t.shell.portalClient;
 
   return (
     <>
@@ -92,7 +94,7 @@ function Sidebar({ onClose, collapsed = false, onToggle }: { onClose?: () => voi
                   <li key={item.path}>
                     <NavLink
                       to={item.path}
-                      end={item.path === "/owner"}
+                      end={["/owner", "/finance", "/manager"].includes(item.path)}
                       title={collapsed ? t.nav[item.key] : undefined}
                       className={({ isActive }) => cn(
                         "group relative flex items-center gap-3 rounded-xl py-2 text-sm font-semibold transition-colors",
