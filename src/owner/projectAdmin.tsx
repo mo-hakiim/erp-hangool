@@ -36,12 +36,12 @@ export async function openSigned(bucket: "documents" | "project-photos", path: s
   if (data?.signedUrl && win) win.location.href = data.signedUrl; else win?.close();
 }
 
-/** Creates a document (+ version 1 + file) on a project; optionally shares it with the client role. */
-export async function uploadDocument(opts: { projectId: string | null; title: string; category: string; file: File; share: boolean; userId: string }) {
+/** Creates a document (+ version 1 + file) on a project or an employee; optionally shares it with the client role. */
+export async function uploadDocument(opts: { projectId: string | null; employeeId?: string | null; title: string; category: string; file: File; share: boolean; userId: string }) {
   // The id is made here: reading a just-inserted document back in the same request is refused by its access rule.
   const doc = { id: crypto.randomUUID() };
   const { error } = await supabase.from("documents")
-    .insert({ id: doc.id, project_id: opts.projectId, title: opts.title, category: opts.category, created_by: opts.userId });
+    .insert({ id: doc.id, project_id: opts.projectId, employee_id: opts.employeeId ?? null, title: opts.title, category: opts.category, created_by: opts.userId });
   if (error) throw new Error(error.message);
   const path = `${doc.id}/1-${safeName(opts.file.name)}`;
   const up = await supabase.storage.from("documents").upload(path, opts.file, { contentType: opts.file.type || undefined, upsert: false });

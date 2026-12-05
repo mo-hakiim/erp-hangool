@@ -97,7 +97,7 @@ test("the requester cannot decide, and one person cannot approve two steps", () 
 
     // Leave: the employee cannot decide their own request.
     await db.admin();
-    const leave = await db.one("select request_group from approvals where entity_table = 'leave_requests' limit 1");
+    const leave = await db.one("select request_group from approvals where entity_id = 'b4000000-0000-4000-8000-000000000001' limit 1");
     const [ls] = await steps(db, leave.request_group);
     const own = await decide(db, "employee", ls.id, true);
     assert.ok(own.error);
@@ -189,7 +189,9 @@ test("stage completion, BOQ, change request and leave outcomes are applied", () 
     await db.admin();
     assert.equal((await db.one("select status from change_requests where id = 'b5000000-0000-4000-8000-000000000001'")).status, "approved");
 
-    // Leave -> HR
+    // Leave -> HR (the seed's leave request; demo data may hold other pending leave)
+    await db.admin();
+    g.leave_requests = (await db.one("select request_group from approvals where entity_id = 'b4000000-0000-4000-8000-000000000001' and status = 'pending'")).request_group;
     const lv = await steps(db, g.leave_requests);
     assert.equal((await decide(db, "hr", lv[0].id, true)).error, null);
     await db.admin();

@@ -114,3 +114,39 @@ describe("procurement and inventory portals", () => {
     for (const r of ["client", "site_engineer", "hr", "marketing", "employee"] as RoleCode[]) expect(access.supplyPortal(fakeAuth([r]))).toBe(false);
   });
 });
+
+describe("HR portal", () => {
+  const hrPaths = (x: string) => x.startsWith("/hr");
+  it("HR gets the whole HR portal and lands on it", () => {
+    const p = pathsFor(fakeAuth(["hr"]));
+    for (const x of ["/hr", "/hr/employees", "/hr/attendance", "/hr/leave", "/hr/payroll", "/hr/advances", "/account"]) expect(p).toContain(x);
+    expect(p.filter((x) => x.startsWith("/owner") || x.startsWith("/finance") || x.startsWith("/manager"))).toEqual([]);
+    expect(p).not.toContain("/home");
+    expect(homePathFor(["hr"])).toBe("/hr");
+  });
+  it("the general manager gets one read-only HR entry and no payroll", async () => {
+    const { access } = await import("./nav");
+    const gm = fakeAuth(["general_manager"]);
+    expect(pathsFor(gm).filter(hrPaths)).toEqual(["/hr"]);
+    expect(access.hrPortal(gm)).toBe(true);
+    expect(access.hrPayroll(gm)).toBe(false);
+  });
+  it("Finance pays payroll from its own portal and never opens the HR portal", async () => {
+    const { access } = await import("./nav");
+    const fin = fakeAuth(["finance"]);
+    expect(pathsFor(fin)).toContain("/finance/payroll");
+    expect(pathsFor(fin).filter(hrPaths)).toEqual([]);
+    expect(access.hrPortal(fin)).toBe(false);
+  });
+  it("only owner, HR and the general manager pass the HR route guard; payroll only owner and HR", async () => {
+    const { access } = await import("./nav");
+    for (const r of ["owner", "hr", "general_manager"] as RoleCode[]) expect(access.hrPortal(fakeAuth([r]))).toBe(true);
+    for (const r of ["finance", "client", "site_engineer", "employee", "procurement"] as RoleCode[]) expect(access.hrPortal(fakeAuth([r]))).toBe(false);
+    for (const r of ["owner", "hr"] as RoleCode[]) expect(access.hrPayroll(fakeAuth([r]))).toBe(true);
+    for (const r of ["general_manager", "finance", "employee"] as RoleCode[]) expect(access.hrPayroll(fakeAuth([r]))).toBe(false);
+  });
+  it("old owner links lead HR to the HR portal", () => {
+    expect(ownerPathFallback("/owner/approvals", fakeAuth(["hr"]))).toBe("/hr/leave");
+    expect(ownerPathFallback("/owner/staff", fakeAuth(["hr"]))).toBeNull();
+  });
+});

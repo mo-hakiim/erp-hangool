@@ -82,15 +82,16 @@ Until the function is deployed, the Staff & roles screen still lists people and 
 | Settings (company, two-approval limit, currency, require 2FA, default stages) | **Live** |
 | Overview | Sample data, except *Pending approvals* and *Latest notifications* (live) |
 | Procurement, Inventory (open the live portals `/procurement` and `/inventory`) | **Live** |
-| Finance, Clients & CRM, HR & Attendance, Real estate, Marketing, Reports, Documents | Sample data |
+| HR (opens the live portal `/hr`) | **Live** |
+| Finance, Clients & CRM, Real estate, Marketing, Reports, Documents | Sample data |
 
 Every sample card or page shows a purple **Demo data** badge. All sample values live in one file,
 `src/demo/ownerDemo.ts`; to make a screen live, replace its import from that file with a Supabase
 query that returns the same shape (the tables already exist — see `docs/erd.md`).
 
 ### Demo staff accounts (@hangooldevelopment.com)
-`node scripts/create-demo-staff.mjs` creates or refreshes 9 confirmed staff accounts (Owner, General
-manager, Site engineer, Quantity surveyor, Architect, Marketing, Finance, Procurement, Storekeeper) without sending any email.
+`node scripts/create-demo-staff.mjs` creates or refreshes 10 confirmed staff accounts (Owner, General
+manager, Site engineer, Quantity surveyor, Architect, Marketing, Finance, Procurement, Storekeeper, HR) without sending any email.
 Their shared password is `DEMO_STAFF_PASSWORD` in `.env.local` (git-ignored, never commit it).
 
 ### Demo logins (seed only)
@@ -215,3 +216,46 @@ read-only, plus paying the payables. Owner — everything. Clients — nothing.
 `store@hangooldevelopment.com`, password `DEMO_STAFF_PASSWORD` in `.env.local`), then `node scripts/create-demo-supply.mjs`
 (3 suppliers, 10 materials, and one full flow: request → PO → owner approval → delivery → stock out to the
 "Family house — Jigjiga Yar (demo)" project).
+
+## 8. HR portal (`/hr`) and payroll
+
+Migration `20261205001000_hr_payroll.sql`. Every rule is enforced by Row Level Security and database functions, not just
+hidden buttons. HR lands on `/hr`; the owner opens it from *HR* in the owner menu; the general manager from *HR (view only)*.
+
+**Screens** — Dashboard (headcount, on leave today, leave waiting, contracts ending in 30 days, this month's payroll) ·
+Employees (role, department, phone, start date, contract type and end, salary, allowances, annual leave days, manager,
+sign-in account, and private documents — ID copy, contract — in the `documents` bucket) · Attendance (one tap per person:
+present / absent / late / leave, built for a phone; separate from `site_attendance`, which stays for day labourers) ·
+Leave (requests, approve / reject, balances) · Payroll (monthly runs, line adjustments, payslip PDF) · Salary advances.
+*Finance → Payroll* pays approved runs. *My account* gives every staff member **My payslips**, **My leave** (request,
+cancel, balance) and **My attendance**.
+
+**Payroll** — HR prepares a month: basic + allowances − absences (basic ÷ 30 per absent day; approved *unpaid* leave
+counts as absent, late does not) − salary advances not yet deducted = net. HR may add another deduction with a note,
+rebuild the run, then send it to the owner. **Only the owner** approves payroll in the Approvals Center — the general
+manager limit never applies, and the owner cannot submit a run (so someone else always prepares it). Finance then pays
+the run, which books **one** entry Salaries (5200) / Bank for the run total and notifies every employee that their
+payslip is ready. A rejected run goes back to HR with the owner's reason. Advances are linked to the run that deducts
+them and are then fixed.
+
+**Leave** — staff request it from *My account* (annual leave cannot exceed the remaining balance; dates cannot overlap).
+HR decides; the general manager decides for **his own team** (employees whose *Manager* is him). Approved leave fills
+the attendance sheet with *leave* for those days.
+
+**Who can do what**
+| Role | Can |
+|---|---|
+| HR | Employees, attendance, leave, advances, payroll preparation. Cannot approve payroll, pay it, change roles or create logins. |
+| Owner | Everything; the only one who approves payroll. |
+| Finance (and accountant) | Approved / paid run totals and the pay list (name, staff no., phone, net); pays runs. No employee records, documents or salary lines. |
+| General manager | Employees without salaries, attendance and leave (read-only); decides leave for his team. No payroll. |
+| Every staff member | Only their own payslips (approved / paid), leave, attendance, advances and documents. |
+| Clients | Nothing. |
+
+Employee documents are visible only to HR, the owner and that employee (not the general manager or Finance).
+
+**Demo** (test project): `node scripts/create-demo-staff.mjs` (adds `hr@hangooldevelopment.com`, password
+`DEMO_STAFF_PASSWORD` in `.env.local`), then `node scripts/create-demo-hr.mjs`: 8 employees (7 linked to the
+@hangooldevelopment.com logins), last month's attendance plus this month so far, 2 leave requests (one approved by the
+general manager, one waiting for HR), 1 advance, and last month's payroll prepared by HR, approved by the owner and paid
+by Finance. The test project also holds the seed's "(demo)" employees used by `npm run db:test`, so the HR lists show them too.

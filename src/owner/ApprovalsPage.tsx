@@ -21,7 +21,7 @@ type Request = {
   createdAt: string; lastDecided: string | null; overall: "pending" | "approved" | "rejected" | "cancelled"; steps: Step[]; current: Step | null;
 };
 
-const TYPES = ["all", "purchase", "payment", "expense", "change_request", "design", "boq", "stage_completion", "leave", "material_request"] as const;
+const TYPES = ["all", "purchase", "payment", "expense", "payroll", "change_request", "design", "boq", "stage_completion", "leave", "material_request", "stock_adjustment"] as const;
 
 function groupSteps(rows: Step[]): Request[] {
   const map = new Map<string, Step[]>();
@@ -152,9 +152,18 @@ function RequestDetail({ request, threshold, onDecided }: { request: Request; th
   const cur = request.current;
   const isRequester = request.requestedBy === auth.session?.user.id;
   // The general manager may also decide owner steps up to the manager approval limit (checked again by the database).
-  const managerMay = cur?.role?.code === "owner" && auth.hasRole("general_manager") && settings.managerLimit > 0
+  // Never payroll: only the owner approves it.
+  const managerMay = cur?.role?.code === "owner" && request.type !== "payroll" && auth.hasRole("general_manager") && settings.managerLimit > 0
     && Number(request.amount ?? 0) <= settings.managerLimit;
-  const hasRole = (!!cur?.role && auth.roles.includes(cur.role.code)) || managerMay;
+  // The general manager also decides leave for his own team (the database checks who is on the team).
+  const [teamMay, setTeamMay] = useState(false);
+  useEffect(() => {
+    setTeamMay(false);
+    if (cur && request.type === "leave" && auth.hasRole("general_manager")) {
+      void supabase.rpc("team_manager_may_decide", { p_step: cur.id }).then(({ data }) => setTeamMay(Boolean(data)));
+    }
+  }, [cur?.id, request.type]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hasRole = (!!cur?.role && auth.roles.includes(cur.role.code)) || managerMay || teamMay;
   const canDecide = !!cur && hasRole && !isRequester;
 
   async function decide(approve: boolean) {

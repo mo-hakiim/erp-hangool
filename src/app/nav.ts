@@ -3,6 +3,7 @@ import {
   LayoutDashboard, HardHat, CheckSquare, Wallet, Users, ShoppingCart, Boxes, UserCheck, Building2,
   Megaphone, MessagesSquare, BarChart3, FileText, Bell, ShieldCheck, ScrollText, Settings, Home, UserCircle,
   Receipt, HandCoins, PiggyBank, UsersRound, ClipboardList, FileText as FileTextIcon, Truck, ArrowLeftRight, MapPinned, Landmark,
+  CalendarCheck, CalendarOff, BadgeDollarSign, Banknote,
 } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import type { AuthContextValue } from "@/auth/AuthProvider";
@@ -28,7 +29,12 @@ export const access = {
   inventoryMenu: ((a) => a.hasRole("storekeeper") && !a.hasRole("owner", "general_manager", "finance", "procurement")) as Access,
   /** The general manager and Finance get one read-only entry for each of the two portals. */
   supplyViewMenu: ((a) => a.hasRole("general_manager", "finance") && !a.hasRole("owner")) as Access,
-  otherStaff: ((a) => a.isStaff && !a.hasRole("owner", "general_manager", "finance", "procurement", "storekeeper")) as Access,
+  /** HR portal: HR and the owner edit; the general manager reads (employees without salaries, attendance, leave). */
+  hrPortal: ((a) => a.hasRole("owner", "hr", "general_manager")) as Access,
+  /** Payroll and advances: HR and the owner only (never the general manager). */
+  hrPayroll: ((a) => a.hasRole("owner", "hr")) as Access,
+  hrMenu: ((a) => a.hasRole("hr") && !a.hasRole("owner", "general_manager", "finance", "procurement", "storekeeper")) as Access,
+  otherStaff: ((a) => a.isStaff && !a.hasRole("owner", "general_manager", "finance", "procurement", "storekeeper", "hr")) as Access,
   clientOnly: ((a) => a.isClient && !a.isStaff) as Access,
 };
 
@@ -54,7 +60,7 @@ export const navItems: NavItem[] = [
   { key: "clients", path: "/owner/clients", icon: Users, allow: ownerOnly, group: "business" },
   { key: "procurement", path: "/procurement", icon: ShoppingCart, allow: ownerOnly, group: "business" },
   { key: "inventory", path: "/inventory", icon: Boxes, allow: ownerOnly, group: "business" },
-  { key: "hr", path: "/owner/hr", icon: UserCheck, allow: ownerOnly, group: "business" },
+  { key: "hr", path: "/hr", icon: UserCheck, allow: ownerOnly, group: "business" },
   { key: "realEstate", path: "/owner/real-estate", icon: Building2, allow: ownerOnly, group: "business" },
   { key: "marketing", path: "/owner/marketing", icon: Megaphone, allow: ownerOnly, group: "business" },
   { key: "reports", path: "/owner/reports", icon: BarChart3, allow: ownerOnly, group: "business" },
@@ -70,6 +76,7 @@ export const navItems: NavItem[] = [
   { key: "expenses", path: "/finance/expenses", icon: Wallet, allow: access.financeMenu, group: "main" },
   { key: "projectFinances", path: "/finance/projects", icon: PiggyBank, allow: access.financeMenu, group: "business" },
   { key: "payables", path: "/finance/payables", icon: Landmark, allow: access.financeMenu, group: "main" },
+  { key: "payroll", path: "/finance/payroll", icon: Banknote, allow: access.financeMenu, group: "main" },
   { key: "reports", path: "/finance/reports", icon: BarChart3, allow: access.financeMenu, group: "business" },
   // General manager portal
   { key: "dashboard", path: "/manager", icon: LayoutDashboard, allow: access.managerMenu, group: "main" },
@@ -78,6 +85,14 @@ export const navItems: NavItem[] = [
   { key: "approvals", path: "/manager/approvals", icon: CheckSquare, allow: access.managerMenu, group: "main" },
   { key: "team", path: "/manager/team", icon: UsersRound, allow: access.managerMenu, group: "business" },
   { key: "financeView", path: "/manager/finance", icon: Wallet, allow: access.managerMenu, group: "business" },
+  { key: "hrView", path: "/hr", icon: UserCheck, allow: access.managerMenu, group: "business" },
+  // HR portal (HR officer)
+  { key: "dashboard", path: "/hr", icon: LayoutDashboard, allow: access.hrMenu, group: "main" },
+  { key: "employees", path: "/hr/employees", icon: Users, allow: access.hrMenu, group: "main" },
+  { key: "attendance", path: "/hr/attendance", icon: CalendarCheck, allow: access.hrMenu, group: "main" },
+  { key: "leave", path: "/hr/leave", icon: CalendarOff, allow: access.hrMenu, group: "main" },
+  { key: "payroll", path: "/hr/payroll", icon: Wallet, allow: access.hrMenu, group: "main" },
+  { key: "advances", path: "/hr/advances", icon: BadgeDollarSign, allow: access.hrMenu, group: "main" },
   // Procurement portal (procurement officer)
   { key: "dashboard", path: "/procurement", icon: LayoutDashboard, allow: access.procurementMenu, group: "main" },
   { key: "purchaseRequests", path: "/procurement/requests", icon: ClipboardList, allow: access.procurementMenu, group: "main" },

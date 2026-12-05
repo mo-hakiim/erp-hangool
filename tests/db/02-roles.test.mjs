@@ -12,19 +12,24 @@ async function totals(db) {
   return t;
 }
 
-test("owner and general manager see everything", () =>
+test("owner and general manager see everything (the general manager reads employees without salaries)", () =>
   inTx(async (db) => {
     const all = await totals(db);
     for (const who of ["owner", "gm"]) {
       await db.as(who);
       for (const [table, n] of Object.entries(all)) {
+        if (who === "gm" && table === "employees") continue;
         assert.equal(await db.count(table), n, `${who} should see all ${table}`);
       }
     }
+    await db.as("gm");
+    assert.equal(await db.count("employees"), 1, "the general manager reads only their own full employee record");
+    assert.equal(await db.count("hr_employee_list"), all.employees);
+    assert.equal(await db.count("hr_employee_list", "base_salary is not null or allowances is not null"), 0);
   }));
 
 const expectations = {
-  finance:     { projects: "all", invoices: "all", journal_entries: "all", employees: "all", leads: "all", suppliers: "all", audit_log: 0 },
+  finance:     { projects: "all", invoices: "all", journal_entries: "all", employees: 1, leads: "all", suppliers: "all", audit_log: 0 },
   accountant:  { projects: "all", invoices: "all", journal_entries: "all", leads: 0, properties: 0, audit_log: 0 },
   hr:          { employees: "all", invoices: 0, journal_entries: 0, leads: 0, suppliers: 0 },
   procurement: { suppliers: "all", invoices: 0, employees: 1, journal_entries: 0, leads: 0 },
@@ -105,7 +110,7 @@ test("write rights follow the role", () =>
     assert.ok(emp.rowCount > 0);
     await db.as("finance");
     const emp2 = await db.attempt("update employees set base_salary = 1 where true");
-    assert.equal(emp2.rowCount, 0, "finance can read but not change employees");
+    assert.equal(emp2.rowCount, 0, "finance cannot change employees");
   }));
 
 test("employees see only their own HR records and cannot approve their own leave", () =>

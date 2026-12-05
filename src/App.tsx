@@ -17,7 +17,6 @@ const ProjectDetailPage = lazy(() => import("@/owner/ProjectDetailPage").then((m
 const ApprovalsPage = lazy(() => import("@/owner/ApprovalsPage").then((m) => ({ default: m.ApprovalsPage })));
 const FinancePage = lazy(() => import("@/owner/FinancePage").then((m) => ({ default: m.FinancePage })));
 const CrmPage = lazy(() => import("@/owner/CrmPage").then((m) => ({ default: m.CrmPage })));
-const HrPage = lazy(() => import("@/owner/HrPage").then((m) => ({ default: m.HrPage })));
 const RealEstatePage = lazy(() => import("@/owner/RealEstatePage").then((m) => ({ default: m.RealEstatePage })));
 const MarketingPage = lazy(() => import("@/owner/MarketingPage").then((m) => ({ default: m.MarketingPage })));
 const ReportsPage = lazy(() => import("@/owner/ReportsPage").then((m) => ({ default: m.ReportsPage })));
@@ -47,12 +46,20 @@ const InventoryDashboard = lazy(() => inv().then((m) => ({ default: m.InventoryD
 const ItemsPage = lazy(() => inv().then((m) => ({ default: m.ItemsPage })));
 const MovementsPage = lazy(() => inv().then((m) => ({ default: m.MovementsPage })));
 const ProjectMaterialsPage = lazy(() => inv().then((m) => ({ default: m.ProjectMaterialsPage })));
+const hr = () => import("@/staff/HrPages");
+const HrDashboard = lazy(() => hr().then((m) => ({ default: m.HrDashboard })));
+const EmployeesPage = lazy(() => hr().then((m) => ({ default: m.EmployeesPage })));
+const AttendancePage = lazy(() => hr().then((m) => ({ default: m.AttendancePage })));
+const LeavePage = lazy(() => hr().then((m) => ({ default: m.LeavePage })));
+const PayrollPage = lazy(() => hr().then((m) => ({ default: m.PayrollPage })));
+const AdvancesPage = lazy(() => hr().then((m) => ({ default: m.AdvancesPage })));
+const FinancePayrollPage = lazy(() => hr().then((m) => ({ default: m.FinancePayrollPage })));
 const SettingsPage = lazy(() => import("@/owner/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 
 // Owner portal screens. Every route uses the same access rule as its menu item.
 const ownerScreens: Partial<Record<NavItem["key"], ReactNode>> = {
   overview: <OverviewPage />, projects: <ProjectsPage />, approvals: <ApprovalsPage />, finance: <FinancePage />,
-  clients: <CrmPage />, hr: <HrPage />,
+  clients: <CrmPage />,
   realEstate: <RealEstatePage />, marketing: <MarketingPage />, reports: <ReportsPage />, documents: <DocumentsPage />, requests: <RequestsPage />,
   staff: <StaffPage />, audit: <AuditPage />, settings: <SettingsPage />,
 };
@@ -96,6 +103,7 @@ export default function App() {
                 <Route key={item.path} path={item.path.slice(1)} element={<OwnerOnly>{lazyPage(ownerScreens[item.key])}</OwnerOnly>} />
               ))}
               <Route path="owner/projects/:id" element={<OwnerOnly>{lazyPage(<ProjectDetailPage />)}</OwnerOnly>} />
+              <Route path="owner/hr" element={<Navigate to="/hr" replace />} />
               <Route path="owner/*" element={<OwnerOnly><NotFound /></OwnerOnly>} />
 
               {/* Finance portal: finance and the owner. */}
@@ -107,6 +115,7 @@ export default function App() {
                 <Route path="projects" element={lazyPage(<ProjectFinancesPage />)} />
                 <Route path="payables" element={lazyPage(<PayablesPage />)} />
                 <Route path="reports" element={lazyPage(<FinanceReportsPage />)} />
+                <Route path="payroll" element={lazyPage(<FinancePayrollPage />)} />
                 <Route path="*" element={<NotFound />} />
               </Route>
 
@@ -124,6 +133,16 @@ export default function App() {
 
               {/* Procurement and Inventory: procurement, storekeeper, general manager, Finance and the owner
                   (each writes only what the database allows). */}
+              <Route path="hr" element={portal(access.hrPortal)}>
+                <Route index element={lazyPage(<HrDashboard />)} />
+                <Route path="employees" element={lazyPage(<EmployeesPage />)} />
+                <Route path="attendance" element={lazyPage(<AttendancePage />)} />
+                <Route path="leave" element={lazyPage(<LeavePage />)} />
+                <Route path="payroll" element={<Guard allow={access.hrPayroll}>{lazyPage(<PayrollPage />)}</Guard>} />
+                <Route path="advances" element={<Guard allow={access.hrPayroll}>{lazyPage(<AdvancesPage />)}</Guard>} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
+
               <Route path="procurement" element={portal(access.supplyPortal)}>
                 <Route index element={lazyPage(<ProcurementDashboard />)} />
                 <Route path="requests" element={lazyPage(<PurchaseRequestsPage />)} />

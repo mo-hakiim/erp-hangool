@@ -8,6 +8,7 @@ import { MfaEnroll } from "@/auth/MfaEnroll";
 import { fmt, useI18n } from "@/i18n";
 import { formatDate } from "@/lib/format";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader } from "@/components/ui";
+import { MyHrCard } from "./MyHr";
 
 export function AccountPage() {
   const { t } = useI18n();
@@ -16,13 +17,15 @@ export function AccountPage() {
 
   useEffect(() => {
     if (location.hash === "#security") document.getElementById("security")?.scrollIntoView({ behavior: "smooth" });
-  }, [location.hash]);
+    else if (new URLSearchParams(location.search).has("tab")) document.getElementById("hr")?.scrollIntoView({ behavior: "smooth" });
+  }, [location.hash, location.search]);
 
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title={t.auth.accountTitle} />
       <div className="space-y-6">
         <ProfileCard />
+        {auth.isStaff && <div id="hr" className="scroll-mt-20"><MyHrCard /></div>}
         <Card className="p-5 sm:p-6">
           <h2 className="mb-4 text-base font-semibold text-neutral-900">{t.auth.changePasswordTitle}</h2>
           <div className="max-w-sm"><NewPasswordForm email={auth.profile?.email} /></div>
