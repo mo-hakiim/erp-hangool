@@ -83,6 +83,7 @@ Until the function is deployed, the Staff & roles screen still lists people and 
 | Overview | Sample data, except *Pending approvals* and *Latest notifications* (live) |
 | Procurement, Inventory (open the live portals `/procurement` and `/inventory`) | **Live** |
 | HR (opens the live portal `/hr`) | **Live** |
+| Engineering (opens the live portal `/engineering`) | **Live** |
 | Finance, Clients & CRM, Real estate, Marketing, Reports, Documents | Sample data |
 
 Every sample card or page shows a purple **Demo data** badge. All sample values live in one file,
@@ -259,3 +260,45 @@ Employee documents are visible only to HR, the owner and that employee (not the 
 @hangooldevelopment.com logins), last month's attendance plus this month so far, 2 leave requests (one approved by the
 general manager, one waiting for HR), 1 advance, and last month's payroll prepared by HR, approved by the owner and paid
 by Finance. The test project also holds the seed's "(demo)" employees used by `npm run db:test`, so the HR lists show them too.
+
+## 9. Engineering portal (`/engineering`)
+
+Migration `20261205001100_engineering.sql`. Site engineers, quantity surveyors and architects land on `/engineering`; the
+owner and general manager open it from *Engineering* in their menu; Finance from *BOQ & variations (view only)*. Every rule
+is enforced by Row Level Security, triggers and database functions, not just hidden tabs.
+
+**Site engineer (phone-first, only projects he is assigned to)** — My projects (progress, current stage) · Daily site log
+(date, weather, workers, work done, problems/delays, photos) · Progress (stage % and status pending / in progress / done;
+*verified* stays with the Approvals Center; the client portal reads it) · Site photos · Material requests (the normal
+purchase request flow into Procurement) · Day-labourer attendance (`site_attendance`) · Issues & snags (open → in
+progress → fixed, with a photo).
+
+**Quantity surveyor** — Bill of quantities per project in sections (item, unit, quantity, rate, total; CSV and PDF; can be
+sent for approval) · Variations (added / changed / omitted work with lines and cost, sent to the Approvals Center) · BOQ vs
+actual (planned quantities and cost against materials Inventory sent to the site, and the project's actual cost).
+
+**Architect** — Drawings per project as documents with versions; status draft → for review → approved; comments from the
+owner / general manager; "Share with client" only for approved drawings.
+
+**Rules**
+| Role | Can |
+|---|---|
+| Site engineer | Site work on his assigned projects only. No money: reads projects and stages only through the views `eng_projects` / `eng_stages` (no budgets, contract values or milestone amounts); no invoices, payments, expenses, BOQ rates, purchase orders, stock costs, labour rates or money documents (receipts, invoices, contracts). Cannot approve anything. |
+| Quantity surveyor | BOQ and variations on every project; projects and costs read-only; no payments or ledger. |
+| Architect | Drawings on every project; no money (no projects table, BOQ or variations). |
+| General manager / owner | Everything here. Variations: one owner step; the general manager decides it within the **general manager approval limit** (Settings), the owner above it. Only they approve drawings and show photos / daily logs to the client. |
+| Finance | BOQ and variations read-only. |
+| Clients | Only what is shared: approved drawings shared with them, photos and daily logs management showed, stage progress. Never snags, comments or BOQ. |
+
+- Photos and daily logs uploaded by anyone except the owner / general manager are always hidden from the client until one of
+  them ticks "Show to client" (also on the owner's project page for project managers).
+- A new drawing version from the architect goes back to draft and is unshared until it is approved again.
+- Labourers added by site staff get a day rate of 0; HR or the project manager sets the rate.
+
+**Demo** (test project): `node scripts/create-demo-staff.mjs` (creates `engineer@`, `boq@` and `architect@hangooldevelopment.com`
+— an older `engineering@` account is renamed to `engineer@` — password `DEMO_STAFF_PASSWORD` in `.env.local`), then
+`node scripts/create-demo-engineering.mjs` (after `create-demo-client.mjs` and `create-demo-supply.mjs`). It assigns the
+engineer to "Family house — Jigjiga Yar (demo)" and "Axmed family villa", then signed in as the real accounts adds 3 daily logs,
+stage progress, 2 site photos (one shown to the client by the manager), labour attendance, a material request, 3 snags, a
+9-item BOQ in 4 sections, one variation approved in the Approvals Center, and a drawing with two versions, comments, approved
+and shared with the client.

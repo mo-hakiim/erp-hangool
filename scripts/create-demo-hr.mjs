@@ -17,7 +17,7 @@ const EMPLOYEES = [
   ["EMP-HG-001", "manager@hangooldevelopment.com", "Hangool General Manager", "General manager", "Management", 2400, 300, "permanent", null, null, "+252 63 450 0001"],
   ["EMP-HG-002", "finance@hangooldevelopment.com", "Hangool Finance", "Finance officer", "Finance", 1300, 150, "permanent", null, "EMP-HG-001", "+252 63 450 0002"],
   ["EMP-HG-003", "hr@hangooldevelopment.com", "Hangool HR", "HR officer", "HR", 1100, 120, "permanent", null, "EMP-HG-001", "+252 63 450 0003"],
-  ["EMP-HG-004", "engineering@hangooldevelopment.com", "Hangool Site Engineer", "Site engineer", "Construction", 1500, 200, "permanent", null, "EMP-HG-001", "+252 63 450 0004"],
+  ["EMP-HG-004", "engineer@hangooldevelopment.com", "Hangool Site Engineer", "Site engineer", "Construction", 1500, 200, "permanent", null, "EMP-HG-001", "+252 63 450 0004"],
   ["EMP-HG-005", "procurement@hangooldevelopment.com", "Hangool Procurement", "Procurement officer", "Supply", 1000, 100, "permanent", null, "EMP-HG-001", "+252 63 450 0005"],
   ["EMP-HG-006", "store@hangooldevelopment.com", "Hangool Storekeeper", "Storekeeper", "Supply", 750, 80, "fixed_term", 120, "EMP-HG-001", "+252 63 450 0006"],
   ["EMP-HG-007", "architect@hangooldevelopment.com", "Hangool Architect", "Architect", "Design", 1400, 150, "fixed_term", 20, "EMP-HG-001", "+252 63 450 0007"],
@@ -112,7 +112,7 @@ try {
   const REASON_FIN = "Demo: brother's wedding";
   const [engLeave] = await q("select id, status from public.leave_requests where employee_id = $1 and reason = $2", [ids["EMP-HG-004"], REASON_ENG]);
   if (!engLeave) {
-    const leaveId = await as("engineering@hangooldevelopment.com", async () =>
+    const leaveId = await as("engineer@hangooldevelopment.com", async () =>
       (await q("select public.request_leave('annual', $1, $2, $3) as id", [day(17), day(19), REASON_ENG]))[0].id);
     const [step] = await q("select id from public.approvals where entity_table = 'leave_requests' and entity_id = $1 and status = 'pending'", [leaveId]);
     await as("manager@hangooldevelopment.com", () => q("select public.decide_approval($1, true, 'Enjoy the visit')", [step.id]));

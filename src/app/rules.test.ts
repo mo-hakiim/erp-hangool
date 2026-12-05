@@ -69,14 +69,15 @@ describe("menu by role", () => {
       expect(p).toContain("/notifications");
     }
     expect(pathsFor(fakeAuth(["client"]))).toContain("/client");
-    expect(pathsFor(fakeAuth(["site_engineer"]))).toContain("/home");
+    expect(pathsFor(fakeAuth(["employee"]))).toContain("/home");
   });
   it("landing page follows the role", () => {
     expect(homePathFor(["owner"])).toBe("/owner");
     expect(homePathFor(["general_manager", "finance"])).toBe("/manager");
     expect(homePathFor(["finance"])).toBe("/finance");
     expect(homePathFor(["client"])).toBe("/client");
-    expect(homePathFor(["site_engineer"])).toBe("/home");
+    expect(homePathFor(["site_engineer"])).toBe("/engineering");
+    expect(homePathFor(["employee"])).toBe("/home");
     expect(homePathFor(["procurement"])).toBe("/procurement");
     expect(homePathFor(["storekeeper"])).toBe("/inventory");
   });
@@ -148,5 +149,43 @@ describe("HR portal", () => {
   it("old owner links lead HR to the HR portal", () => {
     expect(ownerPathFallback("/owner/approvals", fakeAuth(["hr"]))).toBe("/hr/leave");
     expect(ownerPathFallback("/owner/staff", fakeAuth(["hr"]))).toBeNull();
+  });
+});
+
+describe("engineering portal", () => {
+  const engPaths = (x: string) => x.startsWith("/engineering");
+  it("site engineers, QS and architects land on /engineering and see only their own tabs", () => {
+    for (const r of ["site_engineer", "qs", "architect"] as RoleCode[]) expect(homePathFor([r])).toBe("/engineering");
+    const eng = pathsFor(fakeAuth(["site_engineer"])).filter(engPaths);
+    expect(eng).toEqual(expect.arrayContaining(["/engineering", "/engineering/log", "/engineering/progress", "/engineering/photos",
+      "/engineering/materials", "/engineering/labour", "/engineering/issues"]));
+    expect(eng.some((x) => /boq|variations|drawings/.test(x))).toBe(false);
+    const qs = pathsFor(fakeAuth(["qs"])).filter(engPaths);
+    expect(qs).toEqual(expect.arrayContaining(["/engineering/boq", "/engineering/variations", "/engineering/boq-actual"]));
+    expect(qs.some((x) => /log|drawings|labour/.test(x))).toBe(false);
+    const arch = pathsFor(fakeAuth(["architect"])).filter(engPaths);
+    expect(arch).toEqual(["/engineering", "/engineering/drawings"]);
+    for (const r of ["site_engineer", "qs", "architect"] as RoleCode[]) {
+      const p = pathsFor(fakeAuth([r]));
+      expect(p.filter((x) => /^\/(owner|manager|finance|hr|procurement|inventory)/.test(x))).toEqual([]);
+      expect(p).not.toContain("/home");
+    }
+  });
+  it("section guards follow the roles (no money pages for the site engineer or architect)", async () => {
+    const { access } = await import("./nav");
+    const can = (k: "engineeringPortal" | "engSite" | "engBoq" | "engDesign", r: RoleCode) => access[k](fakeAuth([r]));
+    for (const r of ["owner", "general_manager", "site_engineer", "qs", "architect", "finance"] as RoleCode[]) expect(can("engineeringPortal", r)).toBe(true);
+    for (const r of ["client", "hr", "procurement", "storekeeper", "marketing", "employee"] as RoleCode[]) expect(can("engineeringPortal", r)).toBe(false);
+    expect(can("engSite", "site_engineer")).toBe(true);
+    for (const r of ["qs", "architect", "finance"] as RoleCode[]) expect(can("engSite", r)).toBe(false);
+    for (const r of ["qs", "finance", "general_manager", "owner"] as RoleCode[]) expect(can("engBoq", r)).toBe(true);
+    for (const r of ["site_engineer", "architect"] as RoleCode[]) expect(can("engBoq", r)).toBe(false);
+    expect(can("engDesign", "architect")).toBe(true);
+    for (const r of ["site_engineer", "qs", "finance"] as RoleCode[]) expect(can("engDesign", r)).toBe(false);
+  });
+  it("owner, general manager and Finance get one engineering entry each", () => {
+    expect(pathsFor(fakeAuth(["owner"])).filter(engPaths)).toEqual(["/engineering"]);
+    expect(pathsFor(fakeAuth(["general_manager"])).filter(engPaths)).toEqual(["/engineering"]);
+    expect(pathsFor(fakeAuth(["finance"])).filter(engPaths)).toEqual(["/engineering/boq"]);
   });
 });

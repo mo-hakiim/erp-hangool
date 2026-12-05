@@ -6,9 +6,10 @@ import { inTx, U, P } from "./helpers.mjs";
 async function totals(db) {
   await db.admin();
   const t = {};
-  for (const x of ["projects", "invoices", "employees", "journal_entries", "leads", "suppliers", "properties", "audit_log"]) {
+  for (const x of ["projects", "eng_projects", "invoices", "employees", "journal_entries", "leads", "suppliers", "properties", "audit_log"]) {
     t[x] = await db.count(x);
   }
+  t.eng_projects = t.projects; // the view filters by the signed-in user, so as admin it is empty
   return t;
 }
 
@@ -36,12 +37,14 @@ const expectations = {
   store:       { suppliers: "all", invoices: 0, employees: 1, journal_entries: 0 },
   marketing:   { leads: "all", properties: "all", projects: 0, invoices: 0, employees: 1 },
   realestate:  { properties: "all", leads: "all", projects: 0, invoices: 0, journal_entries: 0 },
-  engineer:    { projects: "assigned", invoices: 0, employees: 1, journal_entries: 0, leads: 0 },
-  engineer2:   { projects: "assigned", invoices: 0, journal_entries: 0 },
+  // Site engineers and architects read projects only through the money-free eng_projects view.
+  engineer:    { projects: 0, eng_projects: "assigned", invoices: 0, employees: 1, journal_entries: 0, leads: 0 },
+  engineer2:   { projects: 0, eng_projects: "assigned", invoices: 0, journal_entries: 0 },
   supervisor:  { projects: "assigned", invoices: 0, journal_entries: 0 },
-  qs:          { projects: "assigned", invoices: 0 },
-  architect:   { projects: "assigned", invoices: 0 },
-  pm:          { projects: "assigned", journal_entries: 0, leads: 0 },
+  qs:          { projects: "all", invoices: 0, journal_entries: 0 },
+  architect:   { projects: 0, eng_projects: "all", invoices: 0 },
+  // The seed's PM also holds QS, and the QS reads every project (BOQ on all projects).
+  pm:          { projects: "all", journal_entries: 0, leads: 0 },
   pm2:         { projects: "assigned", journal_entries: 0 },
   employee:    { projects: 0, invoices: 0, employees: 1, journal_entries: 0, leads: 0, suppliers: 0 },
 };
@@ -80,9 +83,10 @@ test("project roles are limited to their projects", () =>
       "insert into daily_reports (project_id, author_id, report_date, progress) values ($1, $2, current_date, 'x')", [P.block, U.engineer]);
     assert.ok(other.error, "engineer must not report on another project");
 
+    // The quantity surveyor works on the BOQ of every project.
     await db.as("qs");
     assert.ok((await db.count("boq_items", "project_id = $1", [P.villa])) > 0);
-    assert.equal(await db.count("boq_items", "project_id = $1", [P.block]), 0);
+    assert.ok((await db.count("boq_items", "project_id = $1", [P.block])) > 0);
 
     await db.as("pm2");
     assert.equal(await db.count("projects", "id = $1", [P.villa]), 0);

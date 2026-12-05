@@ -106,6 +106,7 @@ export function LiveBadge() {
 }
 
 const statusTone: Record<string, "slate" | "amber" | "green" | "red" | "blue" | "purple"> = {
+  fixed: "green", for_review: "amber",
   pending: "amber", waiting: "amber", submitted: "amber", draft: "slate", open: "amber", scheduled: "blue", new: "blue",
   approved: "green", paid: "green", confirmed: "green", done: "blue", verified: "green", completed: "green", delivered: "green",
   active: "green", signed: "green", resolved: "green", ok: "green", present: "green", available: "green", running: "blue",

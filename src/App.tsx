@@ -54,6 +54,18 @@ const LeavePage = lazy(() => hr().then((m) => ({ default: m.LeavePage })));
 const PayrollPage = lazy(() => hr().then((m) => ({ default: m.PayrollPage })));
 const AdvancesPage = lazy(() => hr().then((m) => ({ default: m.AdvancesPage })));
 const FinancePayrollPage = lazy(() => hr().then((m) => ({ default: m.FinancePayrollPage })));
+const eng = () => import("@/staff/EngineeringPages");
+const EngineeringHome = lazy(() => eng().then((m) => ({ default: m.EngineeringHome })));
+const SiteLogPage = lazy(() => eng().then((m) => ({ default: m.SiteLogPage })));
+const ProgressPage = lazy(() => eng().then((m) => ({ default: m.ProgressPage })));
+const SitePhotosPage = lazy(() => eng().then((m) => ({ default: m.SitePhotosPage })));
+const MaterialsPage = lazy(() => eng().then((m) => ({ default: m.MaterialsPage })));
+const LabourPage = lazy(() => eng().then((m) => ({ default: m.LabourPage })));
+const IssuesPage = lazy(() => eng().then((m) => ({ default: m.IssuesPage })));
+const BoqPage = lazy(() => eng().then((m) => ({ default: m.BoqPage })));
+const VariationsPage = lazy(() => eng().then((m) => ({ default: m.VariationsPage })));
+const BoqActualPage = lazy(() => eng().then((m) => ({ default: m.BoqActualPage })));
+const DrawingsPage = lazy(() => eng().then((m) => ({ default: m.DrawingsPage })));
 const SettingsPage = lazy(() => import("@/owner/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 
 // Owner portal screens. Every route uses the same access rule as its menu item.
@@ -155,6 +167,23 @@ export default function App() {
                 <Route path="items" element={lazyPage(<ItemsPage />)} />
                 <Route path="movements" element={lazyPage(<MovementsPage />)} />
                 <Route path="projects" element={lazyPage(<ProjectMaterialsPage />)} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
+
+              {/* Engineering: site engineer (his projects), quantity surveyor, architect, general manager, owner;
+                  Finance reads the BOQ and variations. Each section has its own guard; the database checks again. */}
+              <Route path="engineering" element={portal(access.engineeringPortal)}>
+                <Route index element={lazyPage(<EngineeringHome />)} />
+                <Route path="log" element={<Guard allow={access.engSite}>{lazyPage(<SiteLogPage />)}</Guard>} />
+                <Route path="progress" element={<Guard allow={access.engSite}>{lazyPage(<ProgressPage />)}</Guard>} />
+                <Route path="photos" element={<Guard allow={access.engSite}>{lazyPage(<SitePhotosPage />)}</Guard>} />
+                <Route path="materials" element={<Guard allow={access.engSite}>{lazyPage(<MaterialsPage />)}</Guard>} />
+                <Route path="labour" element={<Guard allow={access.engSite}>{lazyPage(<LabourPage />)}</Guard>} />
+                <Route path="issues" element={<Guard allow={access.engSite}>{lazyPage(<IssuesPage />)}</Guard>} />
+                <Route path="boq" element={<Guard allow={access.engBoq}>{lazyPage(<BoqPage />)}</Guard>} />
+                <Route path="variations" element={<Guard allow={access.engBoq}>{lazyPage(<VariationsPage />)}</Guard>} />
+                <Route path="boq-actual" element={<Guard allow={access.engBoq}>{lazyPage(<BoqActualPage />)}</Guard>} />
+                <Route path="drawings" element={<Guard allow={access.engDesign}>{lazyPage(<DrawingsPage />)}</Guard>} />
                 <Route path="*" element={<NotFound />} />
               </Route>
               <Route path="*" element={<NotFound />} />

@@ -170,6 +170,7 @@ export function homePathFor(roles: RoleCode[]) {
   if (roles.includes("procurement")) return "/procurement";
   if (roles.includes("storekeeper")) return "/inventory";
   if (roles.includes("hr")) return "/hr";
+  if (roles.some((r) => r === "site_engineer" || r === "qs" || r === "architect")) return "/engineering";
   if (roles.includes("client") && roles.length === 1) return "/client";
   return "/home";
 }

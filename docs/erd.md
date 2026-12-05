@@ -546,3 +546,4 @@ erDiagram
 | Offline | `client_id` (device uuid, unique), `happened_at`, `synced_at`, `device_id` on `daily_reports` and `site_attendance`; GPS check-in/out on attendance. |
 | Approvals | `approval_rules` + `approvals` grouped by `request_group`; self-approval skipped; threshold adds owner step; status changes that need approval are locked to the engine. |
 | Audit | One trigger on every important table writes `audit_log`. |
+| Engineering (1100) | `site_issues` (snags), `variation_items` (lines of a variation = `change_requests.is_variation`, number `VAR-…`, approval type `variation`), `drawing_comments`; `boq_items.section` (and `stage_id` optional); `documents.drawing_status` / `discipline` for drawings (`category = 'drawing'`). Money-free views `eng_projects`, `eng_stages`, `eng_stock_items`, `eng_labourers`; functions `set_stage_progress`, `submit_variation`, `boq_vs_actual`, `add_site_labourer`. |

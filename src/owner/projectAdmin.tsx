@@ -11,11 +11,11 @@ import { Alert, Badge, Button, EmptyState, Field, Input, Spinner } from "@/compo
 import { Modal, Section, Select } from "@/components/blocks";
 import { must, useLoad } from "./useQuery";
 
-const safeName = (n: string) => n.normalize("NFKD").replace(/[^\w.-]+/g, "_").slice(-80) || "file";
+export const safeName = (n: string) => n.normalize("NFKD").replace(/[^\w.-]+/g, "_").slice(-80) || "file";
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 /** Shrink big phone photos before upload (max 1600px, JPEG) so they load fast on clients' phones. */
-async function compressImage(file: File): Promise<Blob> {
+export async function compressImage(file: File): Promise<Blob> {
   if (!file.type.startsWith("image/") || file.size < 350_000) return file;
   try {
     const bmp = await createImageBitmap(file);
@@ -59,7 +59,7 @@ async function clientRoleId() {
   return (must(await supabase.from("roles").select("id").eq("code", "client").single()) as { id: string }).id;
 }
 
-async function setShared(docId: string, on: boolean) {
+export async function setShared(docId: string, on: boolean) {
   const roleId = await clientRoleId();
   const res = on
     ? await supabase.from("document_access").insert({ document_id: docId, role_id: roleId })
@@ -71,12 +71,13 @@ async function setShared(docId: string, on: boolean) {
 
 type Photo = { id: string; storage_path: string; caption: string | null; taken_at: string; visible_to_client: boolean };
 
-export function PhotosPanel({ projectId }: { projectId: string }) {
+/** canShare: only the owner and general manager may show photos to the client (the database enforces it too). */
+export function PhotosPanel({ projectId, canShare = true }: { projectId: string; canShare?: boolean }) {
   const { t, locale } = useI18n();
   const auth = useAuth();
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [caption, setCaption] = useState("");
-  const [share, setShare] = useState(true);
+  const [share, setShare] = useState(canShare);
   const [files, setFiles] = useState<FileList | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -136,9 +137,11 @@ export function PhotosPanel({ projectId }: { projectId: string }) {
           <Input id="ph-caption" value={caption} maxLength={120} onChange={(e) => setCaption(e.target.value)} />
         </Field>
         <div className="flex flex-col gap-2">
-          <label className="flex items-center gap-2 text-sm font-medium text-neutral-700">
-            <input type="checkbox" className="h-4 w-4" checked={share} onChange={(e) => setShare(e.target.checked)} /> {t.portalAdmin.showToClient}
-          </label>
+          {canShare && (
+            <label className="flex items-center gap-2 text-sm font-medium text-neutral-700">
+              <input type="checkbox" className="h-4 w-4" checked={share} onChange={(e) => setShare(e.target.checked)} /> {t.portalAdmin.showToClient}
+            </label>
+          )}
           <Button type="submit" loading={busy}><Upload className="h-4 w-4" /> {busy ? t.portalAdmin.uploading : t.portalAdmin.uploadPhotos}</Button>
         </div>
       </form>
@@ -154,9 +157,9 @@ export function PhotosPanel({ projectId }: { projectId: string }) {
                 <div className="flex items-center justify-between gap-1">
                   <Badge tone={p.visible_to_client ? "green" : "slate"}>{p.visible_to_client ? t.portalAdmin.shownToClient : t.portalAdmin.hiddenFromClient}</Badge>
                   <div className="flex">
-                    <button onClick={() => toggle(p)} className="rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100" title={p.visible_to_client ? t.portalAdmin.hide : t.portalAdmin.show} aria-label={p.visible_to_client ? t.portalAdmin.hide : t.portalAdmin.show}>
+                    {canShare && <button onClick={() => toggle(p)} className="rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100" title={p.visible_to_client ? t.portalAdmin.hide : t.portalAdmin.show} aria-label={p.visible_to_client ? t.portalAdmin.hide : t.portalAdmin.show}>
                       {p.visible_to_client ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
+                    </button>}
                     <button onClick={() => remove(p)} className="rounded-lg p-1.5 text-red-600 hover:bg-red-50" title={t.portalAdmin.deletePhoto} aria-label={t.portalAdmin.deletePhoto}><Trash2 className="h-4 w-4" /></button>
                   </div>
                 </div>

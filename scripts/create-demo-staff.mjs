@@ -8,7 +8,7 @@ import { connect, loadEnv } from "./db.mjs";
 export const DEMO_STAFF = [
   { email: "owner@hangooldevelopment.com", name: "Hangool CEO", role: "owner" },
   { email: "manager@hangooldevelopment.com", name: "Hangool General Manager", role: "general_manager" },
-  { email: "engineering@hangooldevelopment.com", name: "Hangool Site Engineer", role: "site_engineer" },
+  { email: "engineer@hangooldevelopment.com", name: "Hangool Site Engineer", role: "site_engineer" },
   { email: "boq@hangooldevelopment.com", name: "Hangool Quantity Surveyor", role: "qs" },
   { email: "architect@hangooldevelopment.com", name: "Hangool Architect", role: "architect" },
   { email: "marketing@hangooldevelopment.com", name: "Hangool Sales & Marketing", role: "marketing" },
@@ -28,6 +28,18 @@ if (!password || password.length < 12) {
 const c = await connect();
 try {
   await c.query("begin");
+  // The site engineer's demo address used to be engineering@: rename that account instead of making a second one.
+  for (const [from, to] of [["engineering@hangooldevelopment.com", "engineer@hangooldevelopment.com"]]) {
+    const old = await c.query("select id from auth.users where lower(email) = lower($1)", [from]);
+    const taken = await c.query("select 1 from auth.users where lower(email) = lower($1)", [to]);
+    if (old.rows[0] && !taken.rows[0]) {
+      const id = old.rows[0].id;
+      await c.query("update auth.users set email = $2, updated_at = now() where id = $1", [id, to]);
+      await c.query("update auth.identities set identity_data = identity_data || jsonb_build_object('email', $2::text) where user_id = $1 and provider = 'email'", [id, to]);
+      await c.query("update public.profiles set email = $2 where id = $1", [id, to]);
+      console.log(`renamed  ${from}  →  ${to}`);
+    }
+  }
   for (const s of DEMO_STAFF) {
     const existing = await c.query("select id from auth.users where lower(email) = lower($1)", [s.email]);
     let id = existing.rows[0]?.id;

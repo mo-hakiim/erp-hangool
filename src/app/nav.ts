@@ -3,7 +3,7 @@ import {
   LayoutDashboard, HardHat, CheckSquare, Wallet, Users, ShoppingCart, Boxes, UserCheck, Building2,
   Megaphone, MessagesSquare, BarChart3, FileText, Bell, ShieldCheck, ScrollText, Settings, Home, UserCircle,
   Receipt, HandCoins, PiggyBank, UsersRound, ClipboardList, FileText as FileTextIcon, Truck, ArrowLeftRight, MapPinned, Landmark,
-  CalendarCheck, CalendarOff, BadgeDollarSign, Banknote,
+  CalendarCheck, CalendarOff, BadgeDollarSign, Banknote, Ruler, Camera, ClipboardCheck, PencilRuler, Construction, Calculator, FilePlus2, TriangleAlert,
 } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import type { AuthContextValue } from "@/auth/AuthProvider";
@@ -34,7 +34,17 @@ export const access = {
   /** Payroll and advances: HR and the owner only (never the general manager). */
   hrPayroll: ((a) => a.hasRole("owner", "hr")) as Access,
   hrMenu: ((a) => a.hasRole("hr") && !a.hasRole("owner", "general_manager", "finance", "procurement", "storekeeper")) as Access,
-  otherStaff: ((a) => a.isStaff && !a.hasRole("owner", "general_manager", "finance", "procurement", "storekeeper", "hr")) as Access,
+  /** Engineering portal. Section guards below; the database limits the site engineer to his projects and hides money. */
+  engineeringPortal: ((a) => a.hasRole("owner", "general_manager", "site_engineer", "qs", "architect", "finance")) as Access,
+  engSite: ((a) => a.hasRole("owner", "general_manager", "site_engineer")) as Access,
+  engBoq: ((a) => a.hasRole("owner", "general_manager", "qs", "finance")) as Access,
+  engDesign: ((a) => a.hasRole("owner", "general_manager", "architect")) as Access,
+  siteMenu: ((a) => a.hasRole("site_engineer") && !a.hasRole("owner", "general_manager")) as Access,
+  qsMenu: ((a) => a.hasRole("qs") && !a.hasRole("owner", "general_manager")) as Access,
+  architectMenu: ((a) => a.hasRole("architect") && !a.hasRole("owner", "general_manager")) as Access,
+  engineeringMenu: ((a) => a.hasRole("site_engineer", "qs", "architect") && !a.hasRole("owner", "general_manager")) as Access,
+  financeBoqMenu: ((a) => a.hasRole("finance") && !a.hasRole("owner", "general_manager", "qs")) as Access,
+  otherStaff: ((a) => a.isStaff && !a.hasRole("owner", "general_manager", "finance", "procurement", "storekeeper", "hr", "site_engineer", "qs", "architect")) as Access,
   clientOnly: ((a) => a.isClient && !a.isStaff) as Access,
 };
 
@@ -61,6 +71,7 @@ export const navItems: NavItem[] = [
   { key: "procurement", path: "/procurement", icon: ShoppingCart, allow: ownerOnly, group: "business" },
   { key: "inventory", path: "/inventory", icon: Boxes, allow: ownerOnly, group: "business" },
   { key: "hr", path: "/hr", icon: UserCheck, allow: ownerOnly, group: "business" },
+  { key: "engineering", path: "/engineering", icon: Construction, allow: ownerOnly, group: "business" },
   { key: "realEstate", path: "/owner/real-estate", icon: Building2, allow: ownerOnly, group: "business" },
   { key: "marketing", path: "/owner/marketing", icon: Megaphone, allow: ownerOnly, group: "business" },
   { key: "reports", path: "/owner/reports", icon: BarChart3, allow: ownerOnly, group: "business" },
@@ -86,6 +97,8 @@ export const navItems: NavItem[] = [
   { key: "team", path: "/manager/team", icon: UsersRound, allow: access.managerMenu, group: "business" },
   { key: "financeView", path: "/manager/finance", icon: Wallet, allow: access.managerMenu, group: "business" },
   { key: "hrView", path: "/hr", icon: UserCheck, allow: access.managerMenu, group: "business" },
+  { key: "engineering", path: "/engineering", icon: Construction, allow: access.managerMenu, group: "business" },
+  { key: "boqView", path: "/engineering/boq", icon: Calculator, allow: access.financeBoqMenu, group: "business" },
   // HR portal (HR officer)
   { key: "dashboard", path: "/hr", icon: LayoutDashboard, allow: access.hrMenu, group: "main" },
   { key: "employees", path: "/hr/employees", icon: Users, allow: access.hrMenu, group: "main" },
@@ -108,6 +121,18 @@ export const navItems: NavItem[] = [
   // General manager and Finance: read-only entries
   { key: "procurementView", path: "/procurement", icon: ShoppingCart, allow: access.supplyViewMenu, group: "business" },
   { key: "inventoryView", path: "/inventory", icon: Boxes, allow: access.supplyViewMenu, group: "business" },
+  // Engineering portal (site engineer, quantity surveyor, architect)
+  { key: "myProjects", path: "/engineering", icon: HardHat, allow: access.engineeringMenu, group: "main" },
+  { key: "siteLog", path: "/engineering/log", icon: ClipboardCheck, allow: access.siteMenu, group: "main" },
+  { key: "progress", path: "/engineering/progress", icon: Ruler, allow: access.siteMenu, group: "main" },
+  { key: "sitePhotos", path: "/engineering/photos", icon: Camera, allow: access.siteMenu, group: "main" },
+  { key: "materials", path: "/engineering/materials", icon: ClipboardList, allow: access.siteMenu, group: "main" },
+  { key: "labour", path: "/engineering/labour", icon: Users, allow: access.siteMenu, group: "main" },
+  { key: "snags", path: "/engineering/issues", icon: TriangleAlert, allow: access.siteMenu, group: "main" },
+  { key: "boq", path: "/engineering/boq", icon: Calculator, allow: access.qsMenu, group: "main" },
+  { key: "variations", path: "/engineering/variations", icon: FilePlus2, allow: access.qsMenu, group: "main" },
+  { key: "boqActual", path: "/engineering/boq-actual", icon: BarChart3, allow: access.qsMenu, group: "main" },
+  { key: "drawings", path: "/engineering/drawings", icon: PencilRuler, allow: access.architectMenu, group: "main" },
   // Other staff and clients (their full portals come in later phases)
   { key: "home", path: "/home", icon: Home, allow: access.otherStaff, group: "main" },
   { key: "home", path: "/client", icon: Home, allow: access.clientOnly, group: "main" },
