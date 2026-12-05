@@ -77,5 +77,40 @@ describe("menu by role", () => {
     expect(homePathFor(["finance"])).toBe("/finance");
     expect(homePathFor(["client"])).toBe("/client");
     expect(homePathFor(["site_engineer"])).toBe("/home");
+    expect(homePathFor(["procurement"])).toBe("/procurement");
+    expect(homePathFor(["storekeeper"])).toBe("/inventory");
+  });
+});
+
+describe("procurement and inventory portals", () => {
+  const supply = (x: string) => x.startsWith("/procurement") || x.startsWith("/inventory");
+  it("procurement gets its portal plus a read-only inventory entry", () => {
+    const p = pathsFor(fakeAuth(["procurement"]));
+    for (const x of ["/procurement", "/procurement/requests", "/procurement/orders", "/procurement/suppliers", "/inventory"]) expect(p).toContain(x);
+    expect(p).not.toContain("/inventory/movements");
+    expect(p.filter((x) => x.startsWith("/owner") || x.startsWith("/finance") || x.startsWith("/manager"))).toEqual([]);
+    expect(p).not.toContain("/home");
+  });
+  it("the storekeeper gets the inventory portal plus read-only purchase orders", () => {
+    const p = pathsFor(fakeAuth(["storekeeper"]));
+    for (const x of ["/inventory", "/inventory/items", "/inventory/movements", "/inventory/projects", "/procurement/orders"]) expect(p).toContain(x);
+    expect(p).not.toContain("/procurement/suppliers");
+    expect(p).not.toContain("/home");
+  });
+  it("the general manager and Finance get one read-only entry each; Finance also gets payables", () => {
+    const gm = pathsFor(fakeAuth(["general_manager"])), fin = pathsFor(fakeAuth(["finance"]));
+    expect(gm.filter(supply).sort()).toEqual(["/inventory", "/procurement"]);
+    expect(fin.filter(supply).sort()).toEqual(["/inventory", "/procurement"]);
+    expect(fin).toContain("/finance/payables");
+  });
+  it("the owner reaches both live portals from the owner menu; clients and site staff see neither", () => {
+    expect(pathsFor(fakeAuth(["owner"])).filter(supply).sort()).toEqual(["/inventory", "/procurement"]);
+    expect(pathsFor(fakeAuth(["client"])).filter(supply)).toEqual([]);
+    expect(pathsFor(fakeAuth(["site_engineer"])).filter(supply)).toEqual([]);
+  });
+  it("the route guard lets in only the five supply roles", async () => {
+    const { access } = await import("./nav");
+    for (const r of ["owner", "procurement", "storekeeper", "general_manager", "finance"] as RoleCode[]) expect(access.supplyPortal(fakeAuth([r]))).toBe(true);
+    for (const r of ["client", "site_engineer", "hr", "marketing", "employee"] as RoleCode[]) expect(access.supplyPortal(fakeAuth([r]))).toBe(false);
   });
 });

@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, HardHat, CheckSquare, Wallet, Users, ShoppingCart, Boxes, UserCheck, Building2,
   Megaphone, MessagesSquare, BarChart3, FileText, Bell, ShieldCheck, ScrollText, Settings, Home, UserCircle,
-  Receipt, HandCoins, PiggyBank, UsersRound,
+  Receipt, HandCoins, PiggyBank, UsersRound, ClipboardList, FileText as FileTextIcon, Truck, ArrowLeftRight, MapPinned, Landmark,
 } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import type { AuthContextValue } from "@/auth/AuthProvider";
@@ -19,10 +19,16 @@ export const access = {
   /** Pages of a portal: its own role, and the owner (who has full access everywhere). */
   financePortal: ((a) => a.hasRole("owner", "finance")) as Access,
   managerPortal: ((a) => a.hasRole("owner", "general_manager")) as Access,
+  /** Procurement and Inventory: their own role writes; the owner, general manager, Finance and the other store role read. */
+  supplyPortal: ((a) => a.hasRole("owner", "procurement", "storekeeper", "general_manager", "finance")) as Access,
   /** Menus: the owner keeps the owner menu, so the portal menus are only for the portal's role. */
   financeMenu: ((a) => a.hasRole("finance") && !a.hasRole("owner")) as Access,
   managerMenu: ((a) => a.hasRole("general_manager") && !a.hasRole("owner")) as Access,
-  otherStaff: ((a) => a.isStaff && !a.hasRole("owner", "general_manager", "finance")) as Access,
+  procurementMenu: ((a) => a.hasRole("procurement") && !a.hasRole("owner", "general_manager", "finance")) as Access,
+  inventoryMenu: ((a) => a.hasRole("storekeeper") && !a.hasRole("owner", "general_manager", "finance", "procurement")) as Access,
+  /** The general manager and Finance get one read-only entry for each of the two portals. */
+  supplyViewMenu: ((a) => a.hasRole("general_manager", "finance") && !a.hasRole("owner")) as Access,
+  otherStaff: ((a) => a.isStaff && !a.hasRole("owner", "general_manager", "finance", "procurement", "storekeeper")) as Access,
   clientOnly: ((a) => a.isClient && !a.isStaff) as Access,
 };
 
@@ -46,8 +52,8 @@ export const navItems: NavItem[] = [
   { key: "approvals", path: "/owner/approvals", icon: CheckSquare, allow: ownerOnly, group: "main" },
   { key: "finance", path: "/owner/finance", icon: Wallet, allow: ownerOnly, group: "business" },
   { key: "clients", path: "/owner/clients", icon: Users, allow: ownerOnly, group: "business" },
-  { key: "procurement", path: "/owner/procurement", icon: ShoppingCart, allow: ownerOnly, group: "business" },
-  { key: "inventory", path: "/owner/inventory", icon: Boxes, allow: ownerOnly, group: "business" },
+  { key: "procurement", path: "/procurement", icon: ShoppingCart, allow: ownerOnly, group: "business" },
+  { key: "inventory", path: "/inventory", icon: Boxes, allow: ownerOnly, group: "business" },
   { key: "hr", path: "/owner/hr", icon: UserCheck, allow: ownerOnly, group: "business" },
   { key: "realEstate", path: "/owner/real-estate", icon: Building2, allow: ownerOnly, group: "business" },
   { key: "marketing", path: "/owner/marketing", icon: Megaphone, allow: ownerOnly, group: "business" },
@@ -63,6 +69,7 @@ export const navItems: NavItem[] = [
   { key: "payments", path: "/finance/payments", icon: HandCoins, allow: access.financeMenu, group: "main" },
   { key: "expenses", path: "/finance/expenses", icon: Wallet, allow: access.financeMenu, group: "main" },
   { key: "projectFinances", path: "/finance/projects", icon: PiggyBank, allow: access.financeMenu, group: "business" },
+  { key: "payables", path: "/finance/payables", icon: Landmark, allow: access.financeMenu, group: "main" },
   { key: "reports", path: "/finance/reports", icon: BarChart3, allow: access.financeMenu, group: "business" },
   // General manager portal
   { key: "dashboard", path: "/manager", icon: LayoutDashboard, allow: access.managerMenu, group: "main" },
@@ -71,6 +78,21 @@ export const navItems: NavItem[] = [
   { key: "approvals", path: "/manager/approvals", icon: CheckSquare, allow: access.managerMenu, group: "main" },
   { key: "team", path: "/manager/team", icon: UsersRound, allow: access.managerMenu, group: "business" },
   { key: "financeView", path: "/manager/finance", icon: Wallet, allow: access.managerMenu, group: "business" },
+  // Procurement portal (procurement officer)
+  { key: "dashboard", path: "/procurement", icon: LayoutDashboard, allow: access.procurementMenu, group: "main" },
+  { key: "purchaseRequests", path: "/procurement/requests", icon: ClipboardList, allow: access.procurementMenu, group: "main" },
+  { key: "purchaseOrders", path: "/procurement/orders", icon: FileTextIcon, allow: access.procurementMenu, group: "main" },
+  { key: "suppliers", path: "/procurement/suppliers", icon: Truck, allow: access.procurementMenu, group: "main" },
+  { key: "inventoryView", path: "/inventory", icon: Boxes, allow: access.procurementMenu, group: "business" },
+  // Inventory portal (storekeeper)
+  { key: "dashboard", path: "/inventory", icon: LayoutDashboard, allow: access.inventoryMenu, group: "main" },
+  { key: "items", path: "/inventory/items", icon: Boxes, allow: access.inventoryMenu, group: "main" },
+  { key: "stockMovements", path: "/inventory/movements", icon: ArrowLeftRight, allow: access.inventoryMenu, group: "main" },
+  { key: "projectMaterials", path: "/inventory/projects", icon: MapPinned, allow: access.inventoryMenu, group: "main" },
+  { key: "ordersView", path: "/procurement/orders", icon: FileTextIcon, allow: access.inventoryMenu, group: "business" },
+  // General manager and Finance: read-only entries
+  { key: "procurementView", path: "/procurement", icon: ShoppingCart, allow: access.supplyViewMenu, group: "business" },
+  { key: "inventoryView", path: "/inventory", icon: Boxes, allow: access.supplyViewMenu, group: "business" },
   // Other staff and clients (their full portals come in later phases)
   { key: "home", path: "/home", icon: Home, allow: access.otherStaff, group: "main" },
   { key: "home", path: "/client", icon: Home, allow: access.clientOnly, group: "main" },

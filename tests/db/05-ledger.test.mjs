@@ -75,9 +75,9 @@ test("stock can never go below zero", () =>
     const item = "a2000000-0000-4000-8000-000000000006";
     const { qty_on_hand } = await db.one("select qty_on_hand from inventory_items where id = $1", [item]);
     const r = await db.attempt(
-      "insert into stock_movements (item_id, direction, quantity, recorded_by) values ($1, 'out', $2, $3)", [item, Number(qty_on_hand) + 1, U.store]);
+      "select public.record_stock_movement($1, 'out', $2, $3)", [item, Number(qty_on_hand) + 1, P.villa]);
     assert.ok(r.error, "issuing more than on hand must fail");
-    await db.q("insert into stock_movements (item_id, direction, quantity, recorded_by) values ($1, 'out', 1, $2)", [item, U.store]);
+    await db.q("select public.record_stock_movement($1, 'out', 1, $2)", [item, P.villa]);
     const after = await db.one("select qty_on_hand from inventory_items where id = $1", [item]);
     assert.equal(Number(after.qty_on_hand), Number(qty_on_hand) - 1);
   }));

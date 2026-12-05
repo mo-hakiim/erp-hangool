@@ -90,11 +90,11 @@ test("write rights follow the role", () =>
     const item = "a2000000-0000-4000-8000-000000000005";
     await db.as("store");
     const ok = await db.attempt(
-      "insert into stock_movements (item_id, direction, quantity, recorded_by) values ($1, 'in', 5, $2)", [item, U.store]);
+      "select public.record_stock_movement($1, 'in', 5, null, null, 'Found in yard')", [item]);
     assert.equal(ok.error, null, ok.error?.message);
     await db.as("engineer");
     const no = await db.attempt(
-      "insert into stock_movements (item_id, direction, quantity, recorded_by) values ($1, 'in', 5, $2)", [item, U.engineer]);
+      "select public.record_stock_movement($1, 'in', 5, null, null, 'Found in yard')", [item]);
     assert.ok(no.error, "engineer must not move stock");
     await db.as("marketing");
     const inv = await db.attempt(

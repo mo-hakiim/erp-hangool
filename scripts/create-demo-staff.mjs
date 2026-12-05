@@ -13,6 +13,8 @@ export const DEMO_STAFF = [
   { email: "architect@hangooldevelopment.com", name: "Hangool Architect", role: "architect" },
   { email: "marketing@hangooldevelopment.com", name: "Hangool Sales & Marketing", role: "marketing" },
   { email: "finance@hangooldevelopment.com", name: "Hangool Finance", role: "finance" },
+  { email: "procurement@hangooldevelopment.com", name: "Hangool Procurement", role: "procurement" },
+  { email: "store@hangooldevelopment.com", name: "Hangool Storekeeper", role: "storekeeper" },
 ];
 
 loadEnv();

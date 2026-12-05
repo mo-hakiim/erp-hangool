@@ -167,6 +167,8 @@ export function homePathFor(roles: RoleCode[]) {
   if (roles.includes("owner")) return "/owner";
   if (roles.includes("general_manager")) return "/manager";
   if (roles.includes("finance")) return "/finance";
+  if (roles.includes("procurement")) return "/procurement";
+  if (roles.includes("storekeeper")) return "/inventory";
   if (roles.includes("client") && roles.length === 1) return "/client";
   return "/home";
 }

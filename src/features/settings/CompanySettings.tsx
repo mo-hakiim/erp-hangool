@@ -9,6 +9,7 @@ export type CompanySettings = {
   threshold: number;
   expenseLimit: number;
   managerLimit: number;
+  stockAdjustLimit: number;
   require2fa: boolean;
   stageNames: string[];
 };
@@ -19,6 +20,7 @@ const defaults: CompanySettings = {
   threshold: 5000,
   expenseLimit: 1000,
   managerLimit: 0,
+  stockAdjustLimit: 200,
   require2fa: false,
   stageNames: ["foundation", "columns", "walls", "roof", "finishing"],
 };
@@ -31,6 +33,7 @@ export function parseSettings(rows: Array<{ key: string; value: unknown }>): Com
     threshold: Number(m.get("payment_two_approval_threshold") ?? defaults.threshold),
     expenseLimit: Number(m.get("expense_approval_limit") ?? defaults.expenseLimit),
     managerLimit: Number(m.get("manager_approval_limit") ?? defaults.managerLimit),
+    stockAdjustLimit: Number(m.get("stock_adjust_approval_limit") ?? defaults.stockAdjustLimit),
     require2fa: m.get("require_staff_2fa") === true,
     stageNames: Array.isArray(m.get("default_stage_names")) ? (m.get("default_stage_names") as string[]) : defaults.stageNames,
   };

@@ -81,15 +81,16 @@ Until the function is deployed, the Staff & roles screen still lists people and 
 | Audit log (filters, before / after) | **Live** |
 | Settings (company, two-approval limit, currency, require 2FA, default stages) | **Live** |
 | Overview | Sample data, except *Pending approvals* and *Latest notifications* (live) |
-| Finance, Clients & CRM, Procurement, Inventory, HR & Attendance, Real estate, Marketing, Reports, Documents | Sample data |
+| Procurement, Inventory (open the live portals `/procurement` and `/inventory`) | **Live** |
+| Finance, Clients & CRM, HR & Attendance, Real estate, Marketing, Reports, Documents | Sample data |
 
 Every sample card or page shows a purple **Demo data** badge. All sample values live in one file,
 `src/demo/ownerDemo.ts`; to make a screen live, replace its import from that file with a Supabase
 query that returns the same shape (the tables already exist — see `docs/erd.md`).
 
 ### Demo staff accounts (@hangooldevelopment.com)
-`node scripts/create-demo-staff.mjs` creates or refreshes 7 confirmed staff accounts (Owner, General
-manager, Site engineer, Quantity surveyor, Architect, Marketing, Finance) without sending any email.
+`node scripts/create-demo-staff.mjs` creates or refreshes 9 confirmed staff accounts (Owner, General
+manager, Site engineer, Quantity surveyor, Architect, Marketing, Finance, Procurement, Storekeeper) without sending any email.
 Their shared password is `DEMO_STAFF_PASSWORD` in `.env.local` (git-ignored, never commit it).
 
 ### Demo logins (seed only)
@@ -181,3 +182,36 @@ and issue a new one. An invoice with payments cannot be cancelled. Drafts can be
 
 Demo logins: `finance@hangooldevelopment.com` and `manager@hangooldevelopment.com` (from `scripts/create-demo-staff.mjs`,
 password `DEMO_STAFF_PASSWORD` in `.env.local`).
+
+## 7. Procurement portal (`/procurement`) and Inventory portal (`/inventory`)
+
+Building materials from suppliers → warehouse → project sites. Migration `20261205000900_procurement_inventory.sql`;
+every rule is enforced by Row Level Security and database functions, not just hidden buttons.
+
+**Procurement** — Dashboard (open requests, orders waiting for delivery, this month's spending, top suppliers) · Purchase
+requests (accept, reject with a reason, turn into a PO) · Purchase orders (items, quantities, unit prices, total; receive
+full or partial deliveries; cancel before delivery) · Suppliers (name, phone, materials, payment terms, notes).
+
+**Inventory (storekeeper, works on a phone)** — Dashboard (stock value, low-stock alerts with *Request more*, recent
+movements) · Items (unit, quantity, minimum level, average cost) · Stock movements (send to site, stock in with a reason
+or as a return from a site, transfer between projects, damaged / lost adjustments) · Materials by project.
+
+**How it connects**
+- *Purchase requests* come from procurement, the general manager, the storekeeper (low stock) and site staff for their projects.
+- *PO approval*: at or below the **expense approval limit** a PO is approved at once; above it, it waits in the Approvals
+  Center for the owner — the general manager may decide it within the **general manager approval limit**.
+- *Receiving* puts the items into stock at the PO price (average cost updates), books Inventory / Accounts payable and
+  creates an approved supplier payable. Finance pays it under **Finance → Supplier payables** (procurement cannot pay).
+- *Send to site* books Materials cost on that project / Inventory, so the project's actual cost includes materials used.
+  Transfers move the cost between projects; returns from a site lower it.
+- *Adjustments* worth more than the **stock adjustment approval limit** (Settings) wait for the owner before stock changes.
+- Stock quantity and average cost change only through movements; nobody edits them directly.
+
+**Who can do what**: Procurement — suppliers, requests, POs, receiving; inventory read-only. Storekeeper — items and
+movements; POs read-only. General manager — read-only, plus purchase requests and approvals within his limit. Finance —
+read-only, plus paying the payables. Owner — everything. Clients — nothing.
+
+**Demo** (test project): `node scripts/create-demo-staff.mjs` (adds `procurement@hangooldevelopment.com` and
+`store@hangooldevelopment.com`, password `DEMO_STAFF_PASSWORD` in `.env.local`), then `node scripts/create-demo-supply.mjs`
+(3 suppliers, 10 materials, and one full flow: request → PO → owner approval → delivery → stock out to the
+"Family house — Jigjiga Yar (demo)" project).

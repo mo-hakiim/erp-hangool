@@ -499,3 +499,88 @@ export function FinanceReportsPage() {
   );
 }
 
+
+// ---------------------------------------------------------------- supplier payables (from received purchase orders)
+
+type PayableRow = {
+  id: string; amount: number; status: string; method: string; created_at: string; paid_at: string | null; notes: string | null;
+  supplier: string; po: string;
+};
+
+export function PayablesPage() {
+  const { t } = useI18n();
+  const { money } = useCompany();
+  const canEdit = useCanEditMoney();
+  const [paying, setPaying] = useState<PayableRow | null>(null);
+  const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const { data, error, loading, reload } = useLoad(async () => {
+    const rows = must(await supabase.from("supplier_payments")
+      .select("id, amount, status, method, created_at, paid_at, notes, supplier:suppliers(name), po:purchase_orders(po_number)")
+      .order("created_at", { ascending: false }));
+    return (rows as unknown as Array<Record<string, unknown>>).map((r) => ({
+      ...(r as unknown as PayableRow), amount: Number(r.amount),
+      supplier: one(r.supplier as { name: string })?.name ?? "—", po: one(r.po as { po_number: string })?.po_number ?? "—",
+    }));
+  });
+  const rows = data ?? [];
+  const toPay = rows.filter((r) => r.status === "approved");
+  const month = new Date().toISOString().slice(0, 7);
+  const paidMonth = rows.filter((r) => r.status === "paid" && (r.paid_at ?? "").startsWith(month)).reduce((s, r) => s + r.amount, 0);
+
+  return (
+    <div>
+      <PageHeader title={t.nav.payables} subtitle={t.supply.payablesSubtitle} actions={<LiveBadge />} />
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <StatCard label={t.supply.toPay} value={money(toPay.reduce((s, r) => s + r.amount, 0))} hint={fmt(t.supply.billsCount, { n: toPay.length })} tone="amber" />
+        <StatCard label={t.staffPortal.paidThisMonth} value={money(paidMonth)} tone="green" />
+      </div>
+      {msg && <div className="mb-4"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
+      {error && <div className="mb-4"><Alert tone="error">{fmt(t.common.loadError, { msg: error })}</Alert></div>}
+      {loading && !data ? <Spinner /> : (
+        <DataTable rows={rows} rowKey={(r) => r.id} exportName="supplier-payables"
+          columns={[
+            { key: "created_at", label: t.common.date, kind: "date" },
+            { key: "supplier", label: t.supply.supplier, primary: true },
+            { key: "po", label: t.supply.poNumber },
+            { key: "amount", label: t.common.amount, kind: "money" },
+            { key: "status", label: t.common.status, kind: "status" },
+            { key: "paid_at", label: t.supply.paidOn, kind: "date", hideOnMobile: true },
+            ...(canEdit ? [{ key: "actions", label: t.common.actions, value: () => "", render: (r: PayableRow) => r.status === "approved" && (
+              <Button size="sm" variant="secondary" onClick={() => setPaying(r)}><Check className="h-4 w-4" /> {t.staffPortal.markPaid}</Button>
+            ) }] : []),
+          ]}
+          filters={[{ key: "status", label: t.common.status, options: ["pending", "approved", "paid", "rejected"].map((s) => ({ value: s, label: statusLabel(t, s) })) }]}
+          emptyTitle={t.common.noResults} />
+      )}
+      {paying && <PayModal row={paying} onClose={() => setPaying(null)}
+        onSaved={async (err) => { setPaying(null); setMsg(err ? { tone: "error", text: err } : { tone: "success", text: t.supply.payableRecorded }); await reload(); }} />}
+    </div>
+  );
+}
+
+function PayModal({ row, onClose, onSaved }: { row: PayableRow; onClose: () => void; onSaved: (error: string | null) => void }) {
+  const { t } = useI18n();
+  const { money } = useCompany();
+  const [method, setMethod] = useState("bank");
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const res = await supabase.from("supplier_payments").update({ status: "paid", method, paid_at: new Date().toISOString() }).eq("id", row.id).select("id");
+    setBusy(false);
+    onSaved(res.error ? res.error.message : res.data?.length ? null : t.supply.notAllowed);
+  }
+  return (
+    <Modal open onClose={onClose} title={t.staffPortal.markPaid}
+      footer={<><Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button><Button type="submit" form="pay-form" loading={busy}>{t.staffPortal.markPaid}</Button></>}>
+      <form id="pay-form" onSubmit={submit} className="space-y-4">
+        <p className="text-sm text-neutral-700">{fmt(t.supply.payLine, { supplier: row.supplier, po: row.po, amount: money(row.amount) })}</p>
+        <Field label={t.common.method} htmlFor="pay-method">
+          <Select id="pay-method" value={method} onChange={(e) => setMethod(e.target.value)}>
+            {(["bank", "cash", "zaad", "edahab", "evc"] as const).map((m) => <option key={m} value={m}>{t.portalAdmin.methods[m]}</option>)}
+          </Select>
+        </Field>
+      </form>
+    </Modal>
+  );
+}

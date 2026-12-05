@@ -17,8 +17,6 @@ const ProjectDetailPage = lazy(() => import("@/owner/ProjectDetailPage").then((m
 const ApprovalsPage = lazy(() => import("@/owner/ApprovalsPage").then((m) => ({ default: m.ApprovalsPage })));
 const FinancePage = lazy(() => import("@/owner/FinancePage").then((m) => ({ default: m.FinancePage })));
 const CrmPage = lazy(() => import("@/owner/CrmPage").then((m) => ({ default: m.CrmPage })));
-const ProcurementPage = lazy(() => import("@/owner/ProcurementPage").then((m) => ({ default: m.ProcurementPage })));
-const InventoryPage = lazy(() => import("@/owner/InventoryPage").then((m) => ({ default: m.InventoryPage })));
 const HrPage = lazy(() => import("@/owner/HrPage").then((m) => ({ default: m.HrPage })));
 const RealEstatePage = lazy(() => import("@/owner/RealEstatePage").then((m) => ({ default: m.RealEstatePage })));
 const MarketingPage = lazy(() => import("@/owner/MarketingPage").then((m) => ({ default: m.MarketingPage })));
@@ -38,12 +36,23 @@ const FinanceReportsPage = lazy(() => fin().then((m) => ({ default: m.FinanceRep
 const ManagerDashboard = lazy(() => mgr().then((m) => ({ default: m.ManagerDashboard })));
 const TeamPage = lazy(() => mgr().then((m) => ({ default: m.TeamPage })));
 const ManagerFinancePage = lazy(() => mgr().then((m) => ({ default: m.ManagerFinancePage })));
+const PayablesPage = lazy(() => fin().then((m) => ({ default: m.PayablesPage })));
+const proc = () => import("@/staff/ProcurementPages");
+const inv = () => import("@/staff/InventoryPages");
+const ProcurementDashboard = lazy(() => proc().then((m) => ({ default: m.ProcurementDashboard })));
+const PurchaseRequestsPage = lazy(() => proc().then((m) => ({ default: m.PurchaseRequestsPage })));
+const PurchaseOrdersPage = lazy(() => proc().then((m) => ({ default: m.PurchaseOrdersPage })));
+const SuppliersPage = lazy(() => proc().then((m) => ({ default: m.SuppliersPage })));
+const InventoryDashboard = lazy(() => inv().then((m) => ({ default: m.InventoryDashboard })));
+const ItemsPage = lazy(() => inv().then((m) => ({ default: m.ItemsPage })));
+const MovementsPage = lazy(() => inv().then((m) => ({ default: m.MovementsPage })));
+const ProjectMaterialsPage = lazy(() => inv().then((m) => ({ default: m.ProjectMaterialsPage })));
 const SettingsPage = lazy(() => import("@/owner/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 
 // Owner portal screens. Every route uses the same access rule as its menu item.
 const ownerScreens: Partial<Record<NavItem["key"], ReactNode>> = {
   overview: <OverviewPage />, projects: <ProjectsPage />, approvals: <ApprovalsPage />, finance: <FinancePage />,
-  clients: <CrmPage />, procurement: <ProcurementPage />, inventory: <InventoryPage />, hr: <HrPage />,
+  clients: <CrmPage />, hr: <HrPage />,
   realEstate: <RealEstatePage />, marketing: <MarketingPage />, reports: <ReportsPage />, documents: <DocumentsPage />, requests: <RequestsPage />,
   staff: <StaffPage />, audit: <AuditPage />, settings: <SettingsPage />,
 };
@@ -96,6 +105,7 @@ export default function App() {
                 <Route path="payments" element={lazyPage(<PaymentsPage />)} />
                 <Route path="expenses" element={lazyPage(<ExpensesPage />)} />
                 <Route path="projects" element={lazyPage(<ProjectFinancesPage />)} />
+                <Route path="payables" element={lazyPage(<PayablesPage />)} />
                 <Route path="reports" element={lazyPage(<FinanceReportsPage />)} />
                 <Route path="*" element={<NotFound />} />
               </Route>
@@ -109,6 +119,23 @@ export default function App() {
                 <Route path="approvals" element={lazyPage(<ApprovalsPage />)} />
                 <Route path="team" element={lazyPage(<TeamPage />)} />
                 <Route path="finance" element={lazyPage(<ManagerFinancePage />)} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
+
+              {/* Procurement and Inventory: procurement, storekeeper, general manager, Finance and the owner
+                  (each writes only what the database allows). */}
+              <Route path="procurement" element={portal(access.supplyPortal)}>
+                <Route index element={lazyPage(<ProcurementDashboard />)} />
+                <Route path="requests" element={lazyPage(<PurchaseRequestsPage />)} />
+                <Route path="orders" element={lazyPage(<PurchaseOrdersPage />)} />
+                <Route path="suppliers" element={lazyPage(<SuppliersPage />)} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
+              <Route path="inventory" element={portal(access.supplyPortal)}>
+                <Route index element={lazyPage(<InventoryDashboard />)} />
+                <Route path="items" element={lazyPage(<ItemsPage />)} />
+                <Route path="movements" element={lazyPage(<MovementsPage />)} />
+                <Route path="projects" element={lazyPage(<ProjectMaterialsPage />)} />
                 <Route path="*" element={<NotFound />} />
               </Route>
               <Route path="*" element={<NotFound />} />
