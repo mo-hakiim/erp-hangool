@@ -3,7 +3,7 @@ import {
   LayoutDashboard, HardHat, CheckSquare, Wallet, Users, ShoppingCart, Boxes, UserCheck, Building2,
   Megaphone, MessagesSquare, BarChart3, FileText, Bell, ShieldCheck, ScrollText, Settings, Home, UserCircle,
   Receipt, HandCoins, PiggyBank, UsersRound, ClipboardList, FileText as FileTextIcon, Truck, ArrowLeftRight, MapPinned, Landmark,
-  CalendarCheck, CalendarOff, BadgeDollarSign, Banknote, Ruler, Camera, ClipboardCheck, PencilRuler, Construction, Calculator, FilePlus2, TriangleAlert,
+  CalendarCheck, CalendarOff, Globe, Target, BadgeDollarSign, Banknote, Ruler, Camera, ClipboardCheck, PencilRuler, Construction, Calculator, FilePlus2, TriangleAlert,
 } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import type { AuthContextValue } from "@/auth/AuthProvider";
@@ -43,8 +43,11 @@ export const access = {
   qsMenu: ((a) => a.hasRole("qs") && !a.hasRole("owner", "general_manager")) as Access,
   architectMenu: ((a) => a.hasRole("architect") && !a.hasRole("owner", "general_manager")) as Access,
   engineeringMenu: ((a) => a.hasRole("site_engineer", "qs", "architect") && !a.hasRole("owner", "general_manager")) as Access,
+  /** Marketing portal: marketing writes leads, listings and website content; the general manager and owner too. */
+  marketingPortal: ((a) => a.hasRole("owner", "general_manager", "marketing")) as Access,
+  marketingMenu: ((a) => a.hasRole("marketing") && !a.hasRole("owner", "general_manager")) as Access,
   financeBoqMenu: ((a) => a.hasRole("finance") && !a.hasRole("owner", "general_manager", "qs")) as Access,
-  otherStaff: ((a) => a.isStaff && !a.hasRole("owner", "general_manager", "finance", "procurement", "storekeeper", "hr", "site_engineer", "qs", "architect")) as Access,
+  otherStaff: ((a) => a.isStaff && !a.hasRole("owner", "general_manager", "finance", "procurement", "storekeeper", "hr", "site_engineer", "qs", "architect", "marketing")) as Access,
   clientOnly: ((a) => a.isClient && !a.isStaff) as Access,
 };
 
@@ -72,8 +75,8 @@ export const navItems: NavItem[] = [
   { key: "inventory", path: "/inventory", icon: Boxes, allow: ownerOnly, group: "business" },
   { key: "hr", path: "/hr", icon: UserCheck, allow: ownerOnly, group: "business" },
   { key: "engineering", path: "/engineering", icon: Construction, allow: ownerOnly, group: "business" },
-  { key: "realEstate", path: "/owner/real-estate", icon: Building2, allow: ownerOnly, group: "business" },
-  { key: "marketing", path: "/owner/marketing", icon: Megaphone, allow: ownerOnly, group: "business" },
+  { key: "realEstate", path: "/marketing/listings", icon: Building2, allow: ownerOnly, group: "business" },
+  { key: "marketing", path: "/marketing", icon: Megaphone, allow: ownerOnly, group: "business" },
   { key: "reports", path: "/owner/reports", icon: BarChart3, allow: ownerOnly, group: "business" },
   { key: "documents", path: "/owner/documents", icon: FileText, allow: ownerOnly, group: "business" },
   { key: "requests", path: "/owner/requests", icon: MessagesSquare, allow: ownerOnly, group: "main" },
@@ -98,6 +101,7 @@ export const navItems: NavItem[] = [
   { key: "financeView", path: "/manager/finance", icon: Wallet, allow: access.managerMenu, group: "business" },
   { key: "hrView", path: "/hr", icon: UserCheck, allow: access.managerMenu, group: "business" },
   { key: "engineering", path: "/engineering", icon: Construction, allow: access.managerMenu, group: "business" },
+  { key: "marketing", path: "/marketing", icon: Megaphone, allow: access.managerMenu, group: "business" },
   { key: "boqView", path: "/engineering/boq", icon: Calculator, allow: access.financeBoqMenu, group: "business" },
   // HR portal (HR officer)
   { key: "dashboard", path: "/hr", icon: LayoutDashboard, allow: access.hrMenu, group: "main" },
@@ -133,6 +137,11 @@ export const navItems: NavItem[] = [
   { key: "variations", path: "/engineering/variations", icon: FilePlus2, allow: access.qsMenu, group: "main" },
   { key: "boqActual", path: "/engineering/boq-actual", icon: BarChart3, allow: access.qsMenu, group: "main" },
   { key: "drawings", path: "/engineering/drawings", icon: PencilRuler, allow: access.architectMenu, group: "main" },
+  // Marketing portal (marketing officer)
+  { key: "dashboard", path: "/marketing", icon: LayoutDashboard, allow: access.marketingMenu, group: "main" },
+  { key: "leads", path: "/marketing/leads", icon: Target, allow: access.marketingMenu, group: "main" },
+  { key: "listings", path: "/marketing/listings", icon: Building2, allow: access.marketingMenu, group: "main" },
+  { key: "website", path: "/marketing/website", icon: Globe, allow: access.marketingMenu, group: "main" },
   // Other staff and clients (their full portals come in later phases)
   { key: "home", path: "/home", icon: Home, allow: access.otherStaff, group: "main" },
   { key: "home", path: "/client", icon: Home, allow: access.clientOnly, group: "main" },

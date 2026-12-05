@@ -73,6 +73,10 @@ export function ownerPathFallback(path: string, a: Pick<AuthContextValue, "hasRo
     if (path === "/owner/approvals") return "/hr/leave";
     if (path === "/owner" || path === "/owner/hr") return "/hr";
   }
+  if (a.hasRole("marketing")) {
+    if (path === "/owner" || path === "/owner/marketing") return "/marketing";
+    if (path === "/owner/real-estate") return "/marketing/listings";
+  }
   return null;
 }
 

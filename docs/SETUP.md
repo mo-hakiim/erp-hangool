@@ -84,7 +84,9 @@ Until the function is deployed, the Staff & roles screen still lists people and 
 | Procurement, Inventory (open the live portals `/procurement` and `/inventory`) | **Live** |
 | HR (opens the live portal `/hr`) | **Live** |
 | Engineering (opens the live portal `/engineering`) | **Live** |
-| Finance, Clients & CRM, Real estate, Marketing, Reports, Documents | Sample data |
+| Marketing and Real estate (open the live portal `/marketing`) | **Live** |
+| Reports (financial, projects, procurement, inventory, HR, marketing; PDF / CSV) | **Live** |
+| Finance, Clients & CRM, Documents | Sample data |
 
 Every sample card or page shows a purple **Demo data** badge. All sample values live in one file,
 `src/demo/ownerDemo.ts`; to make a screen live, replace its import from that file with a Supabase
@@ -302,3 +304,100 @@ engineer to "Family house — Jigjiga Yar (demo)" and "Axmed family villa", then
 stage progress, 2 site photos (one shown to the client by the manager), labour attendance, a material request, 3 snags, a
 9-item BOQ in 4 sections, one variation approved in the Approvals Center, and a drawing with two versions, comments, approved
 and shared with the client.
+
+## 10. Marketing portal (`/marketing`), the public website and live Reports
+
+Migration `20261205001200_marketing.sql`. Marketing lands on `/marketing`; the owner opens it from *Marketing* and *Real
+estate* in the owner menu, the general manager from *Marketing*. Every rule is enforced by Row Level Security and database
+functions, not just hidden tabs.
+
+**Screens** — Dashboard (new leads this month, open leads, signed this month, available listings, leads by source and by
+status) · Leads (name, phone, email, source: website / WhatsApp / Facebook / TikTok / walk-in / referral / phone, what they
+want, status new → contacted → visiting → signed / lost, notes, budget, linked listing; **Make client** on a signed lead
+creates the client record and asks the owner to create the login in *Staff & roles*, as for any client) · Listings (title,
+location, type, sale / rent, price, rent, size, bedrooms, bathrooms, photos, status available / reserved / sold, *published*;
+the inquiries linked to each listing) · Website content (projects, gallery photos, YouTube videos, news — each with a
+*published* switch).
+
+**Who can do what**
+| Role | Can |
+|---|---|
+| Marketing | Leads, listings and website content: read and write everything. No money (no invoices, payments, expenses, ledger, contracts, sale / rent agreements, rent payments, payroll, purchase orders, stock costs or project budgets / costs) and no staff records except their own. Cannot delete leads. |
+| General manager / owner | Everything here, including deleting leads. |
+| Real estate officer | Leads and listings (as before), no marketing portal. |
+| Finance and everyone else | Nothing here (Finance still sees clients, for invoices). |
+| Public (the website, not signed in) | Read only published content through the `pub_*` views; send leads only through the `public-lead` Edge Function. |
+
+### For the public website (hangooldevelopment.com, repo `mo-hakiim/hangool`)
+
+Read-only views (published rows and safe columns only; the anon role has no access to any table):
+
+| View | Columns |
+|---|---|
+| `pub_projects` | `id, slug, title, location, category, summary, body, cover_url, year, sort_order, published_at` |
+| `pub_gallery` | `id, title, photo_url, sort_order, created_at, project_slug` |
+| `pub_videos` | `id, title, description, youtube_url, youtube_id, sort_order, created_at` |
+| `pub_news` | `id, slug, title, summary, body, cover_url, published_at` |
+| `pub_listings` | `id, title, property_type, listing_type, location, description, price, rent_amount, bedrooms, bathrooms, size_sqm, photo_urls, status, updated_at` |
+
+Photos are public files in the `website` storage bucket (full addresses are stored in `cover_url`, `photo_url`, `photo_urls`).
+
+The site reads them with the project URL and the **publishable / anon key** (meant for browsers; it can only read these
+views). Never put the service_role key in the website.
+
+```js
+// npm i @supabase/supabase-js
+import { createClient } from "@supabase/supabase-js";
+const supabase = createClient("https://bsashnlrwflpiwcnmlxh.supabase.co", "<publishable / anon key>");
+
+const { data: projects } = await supabase.from("pub_projects").select("*").order("sort_order");
+const { data: listings } = await supabase.from("pub_listings").select("*").eq("status", "available").order("updated_at", { ascending: false });
+const { data: videos } = await supabase.from("pub_videos").select("title, youtube_id").order("sort_order");
+// Without the library: GET https://bsashnlrwflpiwcnmlxh.supabase.co/rest/v1/pub_news?select=*&order=published_at.desc
+//                      with headers  apikey: <anon key>   Authorization: Bearer <anon key>
+```
+
+**Contact form → lead** (no key needed): `POST https://bsashnlrwflpiwcnmlxh.supabase.co/functions/v1/public-lead`
+
+```js
+// Put two hidden fields in the form: company_website (honeypot — leave empty, hide it with CSS) and started_at.
+const startedAt = Date.now();               // when the page / form opened
+async function send(form) {
+  const res = await fetch("https://bsashnlrwflpiwcnmlxh.supabase.co/functions/v1/public-lead", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: form.name.value, phone: form.phone.value, email: form.email.value, message: form.message.value,
+      interest: "construction",             // or property_buy / property_rent / other (optional)
+      listing_id: form.dataset.listingId,   // optional: id from pub_listings for "ask about this property"
+      source: "website",                    // optional: website / facebook / tiktok / whatsapp (e.g. from ?utm_source=)
+      company_website: form.company_website.value, started_at: startedAt,
+    }),
+  });
+  return res.ok ? "Thank you, we will call you soon." : (await res.json()).error;   // 400 invalid, 429 too many
+}
+```
+
+Spam protection: hidden honeypot field, at least 3 seconds to fill in, 10 KB size limit, allowed origins
+(`hangooldevelopment.com`, `www.hangooldevelopment.com` and localhost; change with the function secret
+`LEAD_ALLOWED_ORIGINS`, comma-separated), and a database rate limit (3 per visitor per 10 minutes, 10 per visitor a day,
+300 a day in total). Visitors are stored only as a keyed hash. New leads arrive as source *Website* (or the given source)
+and notify Marketing and the general manager.
+
+Deploy: `.\scripts\deploy-functions.ps1` (deploys `admin-staff` and `public-lead`; `public-lead` runs with JWT
+verification off because the website has no login — it protects itself as above and uses the service_role key, which
+Supabase gives the function, only to call `submit_public_lead`, which no one else may run).
+
+### Reports (owner)
+
+*Reports* reads the live tables: Financial (income and expenses by account from the posted ledger, outstanding and overdue
+invoices), Projects (progress, budget, actual cost, invoiced, collected), Procurement (purchase orders and spending by
+supplier), Inventory (quantity, average cost and stock value), HR (headcount and on leave by department, approved / paid
+payroll totals) and Marketing (leads by source and status, conversion). Money, orders, payroll months and leads follow
+the chosen period (today, last 7 days, this month); projects, stock and headcount are as of today. *Export Excel* (CSV)
+and *Export PDF* include the summary figures.
+
+**Demo** (test project): `node scripts/create-demo-staff.mjs` (`marketing@hangooldevelopment.com`, password
+`DEMO_STAFF_PASSWORD` in `.env.local`), then `node scripts/create-demo-marketing.mjs`: 3 published listings with photos,
+6 leads (website, WhatsApp, Facebook, TikTok, walk-in, referral; two linked to listings, one signed and ready to become a
+client), 3 published website projects, 2 gallery photos, 1 video and 1 news article.

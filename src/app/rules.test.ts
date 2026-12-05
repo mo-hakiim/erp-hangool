@@ -189,3 +189,33 @@ describe("engineering portal", () => {
     expect(pathsFor(fakeAuth(["finance"])).filter(engPaths)).toEqual(["/engineering/boq"]);
   });
 });
+
+describe("marketing portal", () => {
+  const mktPaths = (x: string) => x.startsWith("/marketing");
+  it("marketing lands on /marketing and sees leads, listings and website content only", () => {
+    expect(homePathFor(["marketing"])).toBe("/marketing");
+    const p = pathsFor(fakeAuth(["marketing"]));
+    expect(p.filter(mktPaths).sort()).toEqual(["/marketing", "/marketing/leads", "/marketing/listings", "/marketing/website"]);
+    expect(p.filter((x) => /^\/(owner|manager|finance|hr|procurement|inventory|engineering)/.test(x))).toEqual([]);
+    expect(p).not.toContain("/home");
+  });
+  it("owner and general manager get marketing entries; Finance and others none", () => {
+    expect(pathsFor(fakeAuth(["owner"])).filter(mktPaths).sort()).toEqual(["/marketing", "/marketing/listings"]);
+    expect(pathsFor(fakeAuth(["general_manager"])).filter(mktPaths)).toEqual(["/marketing"]);
+    for (const r of ["finance", "hr", "procurement", "site_engineer", "client", "employee"] as RoleCode[]) {
+      expect(pathsFor(fakeAuth([r])).filter(mktPaths)).toEqual([]);
+    }
+  });
+  it("only owner, general manager and marketing pass the route guard", async () => {
+    const { access } = await import("./nav");
+    for (const r of ["owner", "general_manager", "marketing"] as RoleCode[]) expect(access.marketingPortal(fakeAuth([r]))).toBe(true);
+    for (const r of ["finance", "accountant", "hr", "procurement", "storekeeper", "site_engineer", "qs", "architect", "client", "employee"] as RoleCode[]) {
+      expect(access.marketingPortal(fakeAuth([r]))).toBe(false);
+    }
+  });
+  it("old owner marketing links lead marketing to its portal", () => {
+    expect(ownerPathFallback("/owner/marketing", fakeAuth(["marketing"]))).toBe("/marketing");
+    expect(ownerPathFallback("/owner/real-estate", fakeAuth(["marketing"]))).toBe("/marketing/listings");
+    expect(ownerPathFallback("/owner/finance", fakeAuth(["marketing"]))).toBeNull();
+  });
+});

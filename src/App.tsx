@@ -17,8 +17,6 @@ const ProjectDetailPage = lazy(() => import("@/owner/ProjectDetailPage").then((m
 const ApprovalsPage = lazy(() => import("@/owner/ApprovalsPage").then((m) => ({ default: m.ApprovalsPage })));
 const FinancePage = lazy(() => import("@/owner/FinancePage").then((m) => ({ default: m.FinancePage })));
 const CrmPage = lazy(() => import("@/owner/CrmPage").then((m) => ({ default: m.CrmPage })));
-const RealEstatePage = lazy(() => import("@/owner/RealEstatePage").then((m) => ({ default: m.RealEstatePage })));
-const MarketingPage = lazy(() => import("@/owner/MarketingPage").then((m) => ({ default: m.MarketingPage })));
 const ReportsPage = lazy(() => import("@/owner/ReportsPage").then((m) => ({ default: m.ReportsPage })));
 const DocumentsPage = lazy(() => import("@/owner/DocumentsPage").then((m) => ({ default: m.DocumentsPage })));
 const StaffPage = lazy(() => import("@/owner/StaffPage").then((m) => ({ default: m.StaffPage })));
@@ -66,13 +64,18 @@ const BoqPage = lazy(() => eng().then((m) => ({ default: m.BoqPage })));
 const VariationsPage = lazy(() => eng().then((m) => ({ default: m.VariationsPage })));
 const BoqActualPage = lazy(() => eng().then((m) => ({ default: m.BoqActualPage })));
 const DrawingsPage = lazy(() => eng().then((m) => ({ default: m.DrawingsPage })));
+const mkt = () => import("@/staff/MarketingPages");
+const MarketingDashboard = lazy(() => mkt().then((m) => ({ default: m.MarketingDashboard })));
+const LeadsPage = lazy(() => mkt().then((m) => ({ default: m.LeadsPage })));
+const ListingsPage = lazy(() => mkt().then((m) => ({ default: m.ListingsPage })));
+const WebsitePage = lazy(() => mkt().then((m) => ({ default: m.WebsitePage })));
 const SettingsPage = lazy(() => import("@/owner/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 
 // Owner portal screens. Every route uses the same access rule as its menu item.
 const ownerScreens: Partial<Record<NavItem["key"], ReactNode>> = {
   overview: <OverviewPage />, projects: <ProjectsPage />, approvals: <ApprovalsPage />, finance: <FinancePage />,
   clients: <CrmPage />,
-  realEstate: <RealEstatePage />, marketing: <MarketingPage />, reports: <ReportsPage />, documents: <DocumentsPage />, requests: <RequestsPage />,
+  reports: <ReportsPage />, documents: <DocumentsPage />, requests: <RequestsPage />,
   staff: <StaffPage />, audit: <AuditPage />, settings: <SettingsPage />,
 };
 const ownerRoutes = navItems.filter((i) => i.path.startsWith("/owner") && ownerScreens[i.key]);
@@ -116,6 +119,8 @@ export default function App() {
               ))}
               <Route path="owner/projects/:id" element={<OwnerOnly>{lazyPage(<ProjectDetailPage />)}</OwnerOnly>} />
               <Route path="owner/hr" element={<Navigate to="/hr" replace />} />
+              <Route path="owner/marketing" element={<Navigate to="/marketing" replace />} />
+              <Route path="owner/real-estate" element={<Navigate to="/marketing/listings" replace />} />
               <Route path="owner/*" element={<OwnerOnly><NotFound /></OwnerOnly>} />
 
               {/* Finance portal: finance and the owner. */}
@@ -184,6 +189,14 @@ export default function App() {
                 <Route path="variations" element={<Guard allow={access.engBoq}>{lazyPage(<VariationsPage />)}</Guard>} />
                 <Route path="boq-actual" element={<Guard allow={access.engBoq}>{lazyPage(<BoqActualPage />)}</Guard>} />
                 <Route path="drawings" element={<Guard allow={access.engDesign}>{lazyPage(<DrawingsPage />)}</Guard>} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
+              {/* Marketing: marketing officer, general manager and owner. The public website reads only the pub_* views. */}
+              <Route path="marketing" element={portal(access.marketingPortal)}>
+                <Route index element={lazyPage(<MarketingDashboard />)} />
+                <Route path="leads" element={lazyPage(<LeadsPage />)} />
+                <Route path="listings" element={lazyPage(<ListingsPage />)} />
+                <Route path="website" element={lazyPage(<WebsitePage />)} />
                 <Route path="*" element={<NotFound />} />
               </Route>
               <Route path="*" element={<NotFound />} />

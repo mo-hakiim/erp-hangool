@@ -30,7 +30,7 @@ test("owner and general manager see everything (the general manager reads employ
   }));
 
 const expectations = {
-  finance:     { projects: "all", invoices: "all", journal_entries: "all", employees: 1, leads: "all", suppliers: "all", audit_log: 0 },
+  finance:     { projects: "all", invoices: "all", journal_entries: "all", employees: 1, leads: 0, suppliers: "all", audit_log: 0 },
   accountant:  { projects: "all", invoices: "all", journal_entries: "all", leads: 0, properties: 0, audit_log: 0 },
   hr:          { employees: "all", invoices: 0, journal_entries: 0, leads: 0, suppliers: 0 },
   procurement: { suppliers: "all", invoices: 0, employees: 1, journal_entries: 0, leads: 0 },
