@@ -9,6 +9,7 @@ import { useCompany } from "@/features/settings/CompanySettings";
 import { Alert, Badge, Button, Card, EmptyState, Field, PageHeader, Spinner } from "@/components/ui";
 import { LiveBadge, Modal, Select, StatusBadge, Tabs, Textarea } from "@/components/blocks";
 import { must, useLoad } from "./useQuery";
+import { isPmOrEngineerStep, OWNER_ONLY_TYPES, stepLabel } from "./approvalRules";
 
 type Step = {
   id: string; request_group: string; approval_type: string; entity_table: string; entity_id: string; title: string; link: string | null;
@@ -119,7 +120,7 @@ export function ApprovalsPage() {
                         <Badge>{t.approvals.types[r.type as keyof typeof t.approvals.types] ?? r.type}</Badge>
                         <span>{r.requesterName}</span>
                         <span>· {timeAgo(r.lastDecided ?? r.createdAt, t)}</span>
-                        {r.current?.role && <span className="text-amber-700">· {t.approvals.waitingFor}: {t.roles[r.current.role.code]}</span>}
+                        {r.current?.role && <span className="text-amber-700">· {t.approvals.waitingFor}: {stepLabel(t, r.type, r.current.role.code)}</span>}
                         {view === "history" && <StatusBadge value={r.overall} />}
                       </div>
                     </button>
@@ -153,7 +154,8 @@ function RequestDetail({ request, threshold, onDecided }: { request: Request; th
   const isRequester = request.requestedBy === auth.session?.user.id;
   // The general manager may also decide owner steps up to the manager approval limit (checked again by the database).
   // Never payroll: only the owner approves it.
-  const managerMay = cur?.role?.code === "owner" && request.type !== "payroll" && auth.hasRole("general_manager") && settings.managerLimit > 0
+  // Stage completions, BOQs and variations: the owner decides the last step himself.
+  const managerMay = cur?.role?.code === "owner" && !OWNER_ONLY_TYPES.includes(request.type) && auth.hasRole("general_manager") && settings.managerLimit > 0
     && Number(request.amount ?? 0) <= settings.managerLimit;
   // The general manager also decides leave for his own team (the database checks who is on the team).
   const [teamMay, setTeamMay] = useState(false);
@@ -163,8 +165,9 @@ function RequestDetail({ request, threshold, onDecided }: { request: Request; th
       void supabase.rpc("team_manager_may_decide", { p_step: cur.id }).then(({ data }) => setTeamMay(Boolean(data)));
     }
   }, [cur?.id, request.type]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The general manager may also decide step 1 (project manager) of a stage completion.
-  const gmCovers = cur?.role?.code === "project_manager" && request.type === "stage_completion" && auth.hasRole("general_manager");
+  // Step 1 of a stage completion: the project manager or a site engineer of the project, or the general manager
+  // (the database checks the project assignment).
+  const gmCovers = isPmOrEngineerStep(request.type, cur?.role?.code) && auth.hasRole("general_manager", "site_engineer");
   const hasRole = (!!cur?.role && auth.roles.includes(cur.role.code)) || managerMay || teamMay || gmCovers;
   const canDecide = !!cur && hasRole && !isRequester;
 
@@ -214,7 +217,7 @@ function RequestDetail({ request, threshold, onDecided }: { request: Request; th
             <span className="mt-0.5">{icon(s)}</span>
             <div className="min-w-0 flex-1 rounded-lg border border-neutral-100 bg-neutral-50 px-3 py-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-medium text-neutral-900">{fmt(t.approvals.step, { n: s.step_order })} · {s.role ? t.roles[s.role.code] : ""}</span>
+                <span className="text-sm font-medium text-neutral-900">{fmt(t.approvals.step, { n: s.step_order })} · {s.role ? stepLabel(t, request.type, s.role.code) : ""}</span>
                 <StatusBadge value={s.id === cur?.id ? "waiting" : s.status} />
               </div>
               {(s.approver || s.decided_at) && (
@@ -233,7 +236,7 @@ function RequestDetail({ request, threshold, onDecided }: { request: Request; th
       {cur && (
         <div className="mt-5 border-t border-neutral-100 pt-4">
           {isRequester ? <Alert tone="info">{t.approvals.youRequested}</Alert>
-            : !hasRole ? <Alert tone="info">{fmt(t.approvals.notYourStep, { role: cur.role ? t.roles[cur.role.code] : "" })}</Alert>
+            : !hasRole ? <Alert tone="info">{fmt(t.approvals.notYourStep, { role: cur.role ? stepLabel(t, request.type, cur.role.code) : "" })}</Alert>
             : (
               <div className="space-y-3">
                 <Field label={t.approvals.approveComment} htmlFor="ap-comment">

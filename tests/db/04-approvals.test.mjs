@@ -156,15 +156,20 @@ test("stage completion, BOQ, change request and leave outcomes are applied", () 
       where a.status = 'pending' and a.entity_table <> 'stages'`);
     const g = Object.fromEntries(groups.map((x) => [x.entity_table, x.request_group]));
 
-    // Stage completion requested by PM2 (PM step skipped) -> owner. Made fresh here so the test
-    // does not depend on what was decided in the demo data.
+    // Stage completion requested by PM2 -> his own project-manager step is NOT skipped: the project's site
+    // engineer decides it, then the owner. Made fresh here so the test does not depend on the demo data.
+    // The completion gate needs BOQ items (seeded), materials and a site log.
     await db.q("select set_config('app.approval_engine', 'off', true)");
     await db.q("update stages set status = 'done', progress_pct = 100 where project_id = $1 and seq = 1", [P.block]);
     await db.q("update approvals set status = 'cancelled' where entity_table = 'stages' and status = 'pending' and entity_id = (select id from stages where project_id = $1 and seq = 1)", [P.block]);
     const stageId = (await db.one("select id from stages where project_id = $1 and seq = 1", [P.block])).id;
+    await db.q("insert into daily_reports (project_id, stage_id, author_id, report_date, progress) values ($1, $2, $3, current_date, 'Foundation poured')", [P.block, stageId, U.engineer2]);
+    await db.q("insert into material_requests (project_id, stage_id, requested_by, status) values ($1, $2, $3, 'issued')", [P.block, stageId, U.engineer2]);
     g.stages = await request(db, "pm2", "stage_completion", "stages", stageId, "Foundation complete (test)");
     const st = await steps(db, g.stages);
-    assert.deepEqual(st.map((x) => [x.role, x.status]), [["project_manager", "skipped"], ["owner", "pending"]]);
+    assert.deepEqual(st.map((x) => [x.role, x.status]), [["project_manager", "pending"], ["owner", "pending"]]);
+    assert.ok((await decide(db, "pm2", st[0].id, true)).error, "the requester cannot decide his own step");
+    assert.equal((await decide(db, "engineer2", st[0].id, true)).error, null);
     assert.equal((await decide(db, "owner", st[1].id, true)).error, null);
     await db.admin();
     assert.equal((await db.one("select status from stages where project_id = $1 and seq = 1", [P.block])).status, "verified");

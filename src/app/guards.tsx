@@ -65,6 +65,7 @@ export function ownerPathFallback(path: string, a: Pick<AuthContextValue, "hasRo
     const m = path.replace(/^\/owner/, "/manager");
     return /^\/manager(\/(projects(\/[^/]+)?|approvals|requests))?\/?$/.test(m) ? m : null;
   }
+  if (a.hasRole("site_engineer") && path === "/owner/approvals") return "/engineering/approvals";
   if (a.hasRole("finance", "accountant")) {
     if (path === "/owner/approvals") return "/finance/expenses";
     if (path === "/owner" || path === "/owner/finance") return "/finance";

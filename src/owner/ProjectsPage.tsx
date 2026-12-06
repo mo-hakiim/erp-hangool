@@ -191,7 +191,7 @@ export function ProjectModal({ project, onClose, onSaved }: { project?: Editable
         <Field label={t.common.location} htmlFor="p-loc"><Input id="p-loc" value={form.location} onChange={set("location")} /></Field>
         <Field label={t.common.status} htmlFor="p-status">
           <Select id="p-status" value={form.status} onChange={set("status")}>
-            {PROJECT_STATUSES.filter((s) => project || s !== "cancelled").map((s) => <option key={s} value={s}>{statusLabel(t, s)}</option>)}
+            {PROJECT_STATUSES.filter((s) => project || (s !== "cancelled" && s !== "active")).map((s) => <option key={s} value={s}>{statusLabel(t, s)}</option>)}
           </Select>
         </Field>
         <Field label={t.projects.startDate} htmlFor="p-start"><Input id="p-start" type="date" value={form.start_date} onChange={set("start_date")} /></Field>

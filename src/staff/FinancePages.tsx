@@ -1,7 +1,7 @@
 // Finance portal (/finance). The General Manager reuses the invoice, payment and project-finance
 // views read-only: every edit button is shown only with finance write rights, and the database refuses the rest.
 import { useMemo, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Banknote, CalendarClock, Check, Download, Paperclip, Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/auth/AuthProvider";
@@ -14,7 +14,7 @@ import { LiveBadge, Modal, Section, Select, StatCard, StatusBadge, statusLabel }
 import { DataTable, type Column } from "@/components/DataTable";
 import { BarChartCard, brandColor } from "@/components/charts";
 import { must, useLoad } from "@/owner/useQuery";
-import { InvoiceModal, PaymentModal, uploadDocument, type InvoiceRecord } from "@/owner/projectAdmin";
+import { InvoiceModal, MilestoneInvoiceModal, PaymentModal, uploadDocument, type InvoiceRecord } from "@/owner/projectAdmin";
 import { loadClientBalances, loadMoneySummary, loadMonthlyIncomeExpense, loadProjectMoney, type ProjectMoney } from "./financeData";
 
 /** Finance write rights (owner and Finance). The General Manager only reads. */
@@ -103,6 +103,10 @@ export function InvoicesView() {
   const [editing, setEditing] = useState<InvoiceRow | "new" | null>(null);
   const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [marking, setMarking] = useState(false);
+  // ?milestone=<stage id> comes from the "Milestone due" notification: open the pre-filled milestone invoice.
+  const [params, setParams] = useSearchParams();
+  const milestoneStage = canEdit ? params.get("milestone") : null;
+  const closeMilestone = () => { const p = new URLSearchParams(params); p.delete("milestone"); setParams(p, { replace: true }); };
   const { data, error, loading, reload } = useLoad(async () => {
     const rows = must(await supabase.from("invoices")
       .select("id, invoice_no, project_id, client_id, stage_id, invoice_type, description, amount, amount_paid, issue_date, due_date, status, project:projects(code, name), client:clients(name)")
@@ -157,6 +161,8 @@ export function InvoicesView() {
           )}
           emptyTitle={t.common.noResults} />
       )}
+      {milestoneStage && <MilestoneInvoiceModal stageId={milestoneStage} onClose={closeMilestone}
+        onSaved={async () => { closeMilestone(); setMsg({ tone: "success", text: t.portalAdmin.saved }); await reload(); }} />}
       {editing && <InvoiceModal invoice={editing === "new" ? undefined : editing} onClose={() => setEditing(null)}
         onSaved={async () => { setEditing(null); setMsg({ tone: "success", text: t.portalAdmin.saved }); await reload(); }} />}
     </div>

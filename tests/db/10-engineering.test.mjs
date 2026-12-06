@@ -175,7 +175,7 @@ test("quantity surveyor: BOQ and variations on every project, costs read-only, n
     assert.ok((await db.attempt("select public.decide_approval($1, true, null)", [step])).error, "cannot approve own variation");
   }));
 
-test("variations: general manager approves within his limit, the owner above it", () =>
+test("variations: only the owner approves them (the general manager cannot, even within his limit)", () =>
   inTx(async (db) => {
     await setManagerLimit(db, 1000);
     const small = await makeVariation(db, P.villa, 600);
@@ -188,9 +188,10 @@ test("variations: general manager approves within his limit, the owner above it"
     assert.deepEqual(roles.map((x) => x.code), ["owner"], "one owner step");
     const sSmall = await pendingStep(db, small), sBig = await pendingStep(db, big);
     await db.as("gm");
-    assert.equal((await db.attempt("select public.decide_approval($1, true, 'OK')", [sSmall])).error, null);
+    assert.ok((await db.attempt("select public.decide_approval($1, true, 'OK')", [sSmall])).error, "within the limit: still the owner");
     assert.ok((await db.attempt("select public.decide_approval($1, true, null)", [sBig])).error, "above the limit");
     await db.as("owner");
+    assert.equal((await db.attempt("select public.decide_approval($1, true, null)", [sSmall])).error, null);
     assert.equal((await db.attempt("select public.decide_approval($1, true, null)", [sBig])).error, null);
     await db.admin();
     assert.equal((await db.one("select status from change_requests where id = $1", [small])).status, "approved");

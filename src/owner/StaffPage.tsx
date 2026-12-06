@@ -3,11 +3,12 @@ import { Power, ShieldCheck, ShieldOff, UserPlus, Users } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth, type RoleCode } from "@/auth/AuthProvider";
 import { fmt, useI18n } from "@/i18n";
-import { passwordStrongEnough, timeAgo } from "@/lib/format";
+import { cn, passwordStrongEnough, timeAgo } from "@/lib/format";
 import { Alert, Badge, Button, Field, Input, PageHeader, Spinner } from "@/components/ui";
 import { LiveBadge, Modal, Select, StatCard, StatusBadge } from "@/components/blocks";
 import { DataTable, type Column } from "@/components/DataTable";
 import { must, useLoad } from "./useQuery";
+import { COMING_SOON_ROLES } from "@/app/nav";
 
 export const ALL_ROLES: RoleCode[] = [
   "owner", "general_manager", "finance", "accountant", "hr", "procurement", "storekeeper", "project_manager",
@@ -112,13 +113,21 @@ function RolePicker({ value, onChange }: { value: RoleCode[]; onChange: (v: Role
     <div className="space-y-2">
     {value.length > 1 && <Alert tone="warning">{t.staff.multiRoleWarning}</Alert>}
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-      {ALL_ROLES.map((r) => (
-        <label key={r} className="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2 text-sm hover:bg-neutral-50">
-          <input type="checkbox" className="h-4 w-4 rounded border-neutral-300" checked={value.includes(r)}
-            onChange={(e) => onChange(e.target.checked ? [...value, r] : value.filter((x) => x !== r))} />
-          {t.roles[r]}
-        </label>
-      ))}
+      {ALL_ROLES.map((r) => {
+        // A role with no portal yet cannot be given (the database refuses it too); someone who already has it
+        // can still have it taken away.
+        const soon = COMING_SOON_ROLES.includes(r);
+        const blocked = soon && !value.includes(r);
+        return (
+          <label key={r} title={soon ? t.staff.comingSoonHelp : undefined}
+            className={cn("flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2 text-sm", blocked ? "cursor-not-allowed bg-neutral-50 text-neutral-400" : "hover:bg-neutral-50")}>
+            <input type="checkbox" className="h-4 w-4 rounded border-neutral-300" checked={value.includes(r)} disabled={blocked}
+              onChange={(e) => onChange(e.target.checked ? [...value, r] : value.filter((x) => x !== r))} />
+            {t.roles[r]}
+            {soon && <Badge tone="slate" className="ml-auto">{t.staff.comingSoon}</Badge>}
+          </label>
+        );
+      })}
     </div>
     </div>
   );

@@ -78,7 +78,7 @@ Until the function is deployed, the Staff & roles screen still lists people and 
 
 | Screen | Data |
 |---|---|
-| Projects (list, create, detail, stages add / edit / delete / request completion, BOQ, reports, documents, financials) | **Live** |
+| Projects (list, create, detail, stages add / edit / delete (add / delete: owner only) / request completion, BOQ, reports, documents, financials) | **Live** |
 | Approvals Center (pending, history, approve, reject with reason) | **Live** |
 | Notifications (bell, page, mark as read, live updates) | **Live** |
 | Staff & roles (list, roles, invite, switch off / on) | **Live** (invite / switch off need the Edge Function) |
@@ -123,7 +123,9 @@ After that, the owner adds everyone else from **Staff & Roles** in the app.
   or a project member. Clients only see their own client record, projects and what is shared with them.
 - Approval-only statuses (approved/verified/rejected …) can only be set by `decide_approval`.
   Nobody can approve their own request: that step is skipped and the next approver decides; if every
-  step is skipped, the owner (or the general manager, if the requester is the owner) decides.
+  step is skipped, the owner (or the general manager, if the requester is the owner) decides. Exception: step 1
+  of a stage completion is never skipped — another project manager / site engineer of the project, or the
+  general manager, decides it (see section 11).
   Payments, purchases and expenses above `payment_two_approval_threshold` need finance **and** owner,
   and one person cannot approve two steps of the same request.
 - The `service_role` key is never used in the app or stored in the repo. It exists only as a
@@ -292,7 +294,7 @@ owner / general manager; "Share with client" only for approved drawings.
 | Site engineer | Site work on his assigned projects only. No money: reads projects and stages only through the views `eng_projects` / `eng_stages` (no budgets, contract values or milestone amounts); no invoices, payments, expenses, BOQ rates, purchase orders, stock costs, labour rates or money documents (receipts, invoices, contracts). Cannot approve anything. |
 | Quantity surveyor | BOQ and variations on every project; projects and costs read-only; no payments or ledger. |
 | Architect | Drawings on every project; no money (no projects table, BOQ or variations). |
-| General manager / owner | Everything here. Variations: one owner step; the general manager decides it within the **general manager approval limit** (Settings), the owner above it. Only they approve drawings and show photos / daily logs to the client. |
+| General manager / owner | Everything here. Variations: one owner step, decided by the owner only (since migration 1400 the general manager limit no longer applies to variations, BOQs or stage completions). Only they approve drawings and show photos / daily logs to the client. |
 | Finance | BOQ and variations read-only. |
 | Clients | Only what is shared: approved drawings shared with them, photos and daily logs management showed, stage progress. Never snags, comments or BOQ. |
 
@@ -405,3 +407,47 @@ and *Export PDF* include the summary figures.
 `DEMO_STAFF_PASSWORD` in `.env.local`), then `node scripts/create-demo-marketing.mjs`: 3 published listings with photos,
 6 leads (website, WhatsApp, Facebook, TikTok, walk-in, referral; two linked to listings, one signed and ready to become a
 client), 3 published website projects, 2 gallery photos, 1 video and 1 news article.
+
+## 11. Stage completion, milestones, BOQ lock and roles (migration 1400)
+
+Every rule below is enforced in the database (functions, triggers and RLS); the screens only show it.
+
+**Completion gate.** A stage can be sent for completion (*Request completion approval* on the project's Stages tab, or
+`request_stage_completion(stage)`) only when it has:
+- BOQ items linked to the stage,
+- materials issued or sent to it (an applied stock issue to the stage, or a material request for the stage that is
+  *delivered* or *issued*),
+- at least one site log (daily report) for the stage.
+
+If something is missing the screen lists it, and `request_approval('stage_completion', …)` refuses it too. **Only the
+owner** can override, with a written reason: `request_stage_completion(stage, reason)`. The audit log records who,
+when, what was missing and the reason (`audit_log.new_values->>'event' = 'completion_gate_override'`).
+
+**Approval steps of a stage completion.**
+1. *Project manager or Site engineer*: a project manager or site engineer assigned to the project (manager or project
+   member), or the general manager. The person who requested it can never decide it — the step is not skipped for them.
+   Site engineers find it under **Approvals** in the Engineering portal.
+2. *Owner*: only the owner (the general manager approval limit does not apply).
+
+**Milestone due → Finance.** When the stage is fully approved (verified), every active Finance and Accountant user gets one
+in-app notification *Milestone due* with a **Create invoice** button. It opens `/finance/invoices?milestone=<stage>`:
+project, stage and amount are read from the stage (`create_milestone_invoice`) and the amount cannot be typed. Finance has no
+approval step. Duplicates are impossible: one notification per person per stage (unique index) and one active milestone
+invoice per stage (unique index); pressing the button again returns the same invoice. Any milestone invoice linked to a
+stage always carries that stage's milestone amount.
+
+**BOQ.** The BOQ goes PM → owner in the Approvals Center (the owner decides; never the general manager). Once approved the
+project's BOQ is **locked**: no one can add, change or delete its lines (the BOQ screens show *BOQ approved — locked*).
+Later changes are **variations** (Engineering → Variations): separate lines, approved by the owner, the original BOQ stays as
+it is. A project can only become **Active** after its BOQ is approved (projects that were already Active stay as they are).
+
+**Stages.** Only the owner adds or deletes stages. The general manager, project manager and quantity surveyor still edit
+dates and budgets as before (`set_stage_amounts`); milestone amounts stay owner / Finance only. New projects still get their
+default stages. The stage list keeps its warnings when milestones do not add up to the contract value or budgets to the
+project budget.
+
+**Roles without a portal.** The invite form and role picker label them *Coming soon* and they cannot be ticked;
+`admin_set_role` refuses them (`roles.has_portal = false`). Today that is only **Employee**. Accountant (Finance portal),
+Project manager (Manager portal), Site supervisor (Engineering, site work) and Real estate officer (listings and inquiries)
+have portals. Taking a coming-soon role away from someone who already has it still works.
+

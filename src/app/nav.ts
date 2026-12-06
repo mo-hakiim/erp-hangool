@@ -6,11 +6,14 @@ import {
   CalendarCheck, CalendarOff, Globe, Target, BadgeDollarSign, Banknote, Ruler, Camera, ClipboardCheck, PencilRuler, Construction, Calculator, FilePlus2, TriangleAlert,
 } from "lucide-react";
 import { useLocation } from "react-router-dom";
-import type { AuthContextValue } from "@/auth/AuthProvider";
+import type { AuthContextValue, RoleCode } from "@/auth/AuthProvider";
 import type { Dictionary } from "@/i18n/en";
 
 /** Who may open a page. Used by the sidebar (hide) and the route guard (block). */
 export type Access = (a: AuthContextValue) => boolean;
+
+/** Roles that have no portal yet: shown as "Coming soon" and cannot be given (roles.has_portal in the database). */
+export const COMING_SOON_ROLES: RoleCode[] = ["employee"];
 
 const ownerOnly: Access = (a) => a.hasRole("owner");
 export const access = {
@@ -46,6 +49,9 @@ export const access = {
   engSite: ((a) => a.hasRole("owner", "general_manager", "site_engineer", "site_supervisor")) as Access,
   engBoq: ((a) => a.hasRole("owner", "general_manager", "qs", "finance")) as Access,
   engDesign: ((a) => a.hasRole("owner", "general_manager", "architect")) as Access,
+  /** Approvals in the engineering portal: site engineers decide step 1 of stage completions on their projects. */
+  engApprovals: ((a) => a.hasRole("owner", "general_manager", "site_engineer")) as Access,
+  engApprovalsMenu: ((a) => a.hasRole("site_engineer") && !a.hasRole("owner", "general_manager", "project_manager")) as Access,
   siteMenu: ((a) => a.hasRole("site_engineer", "site_supervisor") && !a.hasRole("owner", "general_manager")) as Access,
   qsMenu: ((a) => a.hasRole("qs") && !a.hasRole("owner", "general_manager")) as Access,
   architectMenu: ((a) => a.hasRole("architect") && !a.hasRole("owner", "general_manager")) as Access,
@@ -142,6 +148,7 @@ export const navItems: NavItem[] = [
   { key: "inventoryView", path: "/inventory", icon: Boxes, allow: access.supplyViewMenu, group: "business" },
   // Engineering portal (site engineer, quantity surveyor, architect)
   { key: "myProjects", path: "/engineering", icon: HardHat, allow: access.engineeringMenu, group: "main" },
+  { key: "approvals", path: "/engineering/approvals", icon: CheckSquare, allow: access.engApprovalsMenu, group: "main" },
   { key: "siteLog", path: "/engineering/log", icon: ClipboardCheck, allow: access.siteMenu, group: "main" },
   { key: "progress", path: "/engineering/progress", icon: Ruler, allow: access.siteMenu, group: "main" },
   { key: "sitePhotos", path: "/engineering/photos", icon: Camera, allow: access.siteMenu, group: "main" },

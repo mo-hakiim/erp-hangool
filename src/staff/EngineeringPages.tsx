@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import { Link, NavLink } from "react-router-dom";
 import {
   AlertTriangle, Camera, CheckCircle2, ClipboardList, CloudSun, Download, Eye, EyeOff, FilePlus2, FileText, HardHat,
-  Loader2, MessageSquare, Pencil, Plus, Send, Share2, Trash2, Upload, UserPlus, Users,
+  Loader2, Lock, MessageSquare, Pencil, Plus, Send, Share2, Trash2, Upload, UserPlus, Users,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/auth/AuthProvider";
@@ -790,13 +790,16 @@ function Boq({ project }: { project: EngProject }) {
     ]);
     const all = must(items) as BoqItem[];
     const version = Math.max(1, ...all.map((i) => i.boq_version));
-    return { items: all.filter((i) => i.boq_version === version), version, variations: must(vars) as Array<{ id: string; variation_no: string; title: string; cost_impact: number }> };
+    // Once a BOQ version is approved, the project's BOQ is locked (the database refuses edits).
+    const locked = all.some((i) => i.status === "approved");
+    return { items: all.filter((i) => i.boq_version === version), version, locked, variations: must(vars) as Array<{ id: string; variation_no: string; title: string; cost_impact: number }> };
   }, [project.id]);
 
   const total = (data?.items ?? []).reduce((s, i) => s + Number(i.amount), 0);
   const varTotal = (data?.variations ?? []).reduce((s, v) => s + Number(v.cost_impact ?? 0), 0);
   const groups = groupBySection(data?.items ?? []);
-  const editable = r.boqWrite;
+  const locked = !!data?.locked;
+  const editable = r.boqWrite && !locked;
   const allApproved = !!data?.items.length && data.items.every((i) => i.status === "approved");
 
   const head = [t.eng.section, t.eng.item, t.common.unit, t.common.quantity, t.eng.rate, t.common.total];
@@ -827,9 +830,17 @@ function Boq({ project }: { project: EngProject }) {
   return (
     <>
       <MsgBox msg={msg} />
+      {locked && (
+        <div className="mb-4"><Alert tone="info">
+          <p className="font-semibold">{t.eng.boqLocked}</p>
+          <p className="mt-1">{t.eng.boqLockedHelp}</p>
+          {r.boqWrite && <Link to={`/engineering/variations?p=${project.id}`} className="mt-2 inline-block font-medium text-primary hover:underline">{t.eng.goVariations} →</Link>}
+        </Alert></div>
+      )}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {data && <Badge tone="slate">{fmt(t.eng.version, { n: data.version })}</Badge>}
-        {!editable && <Badge tone="blue">{t.eng.readOnly}</Badge>}
+        {locked ? <Badge tone="green"><Lock className="mr-1 inline h-3 w-3" />{t.eng.boqLocked}</Badge>
+          : !editable && <Badge tone="blue">{t.eng.readOnly}</Badge>}
         <div className="ml-auto flex flex-wrap gap-2">
           <Button variant="secondary" size="sm" disabled={!data?.items.length} onClick={() => exportCsv(`boq-${project.code}`, head, exportRows())}><Download className="h-4 w-4" /> CSV</Button>
           <Button variant="secondary" size="sm" disabled={!data?.items.length} onClick={() => exportPdf(`${t.eng.boqTitle} — ${project.code} ${project.name}`, head, exportRows())}><FileText className="h-4 w-4" /> PDF</Button>
@@ -877,7 +888,6 @@ function Boq({ project }: { project: EngProject }) {
             <StatCard label={t.eng.approvedVariations} value={money(varTotal)} tone="amber" />
             <StatCard label={t.eng.grandTotal} value={money(total + varTotal)} tone="green" />
           </div>
-          {allApproved && <p className="text-xs text-neutral-500">{t.eng.lockedApproved}</p>}
         </div>
       )}
       {editing && data && <BoqItemModal project={project} item={editing === "new" ? null : editing} version={data.version}

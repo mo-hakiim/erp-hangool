@@ -190,6 +190,7 @@ export default function App() {
                 <Route path="variations" element={<Guard allow={access.engBoq}>{lazyPage(<VariationsPage />)}</Guard>} />
                 <Route path="boq-actual" element={<Guard allow={access.engBoq}>{lazyPage(<BoqActualPage />)}</Guard>} />
                 <Route path="drawings" element={<Guard allow={access.engDesign}>{lazyPage(<DrawingsPage />)}</Guard>} />
+                <Route path="approvals" element={<Guard allow={access.engApprovals}>{lazyPage(<ApprovalsPage />)}</Guard>} />
                 <Route path="*" element={<NotFound />} />
               </Route>
               {/* Marketing: marketing officer, general manager and owner. The public website reads only the pub_* views. */}

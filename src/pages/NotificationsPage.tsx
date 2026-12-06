@@ -7,7 +7,7 @@ import { useNotifications } from "@/features/notifications/NotificationsProvider
 import { Alert, Badge, Button, Card, EmptyState, PageHeader, Spinner } from "@/components/ui";
 
 const typeTone: Record<string, "amber" | "red" | "blue" | "green" | "purple" | "slate"> = {
-  approval: "amber", alert: "red", finance: "green", project: "blue", info: "slate",
+  approval: "amber", milestone_due: "green", alert: "red", finance: "green", project: "blue", info: "slate",
 };
 
 export function NotificationsPage() {
@@ -54,7 +54,7 @@ export function NotificationsPage() {
                 <div className="flex gap-2">
                   {n.link && (
                     <Button size="sm" variant="secondary" onClick={() => { if (!n.read_at) void markRead([n.id]); navigate(n.link!); }}>
-                      {t.notifications.open}
+                      {n.type === "milestone_due" ? t.portalAdmin.createInvoice : t.notifications.open}
                     </Button>
                   )}
                   {!n.read_at && <Button size="sm" variant="ghost" onClick={() => markRead([n.id])}>{t.notifications.markRead}</Button>}

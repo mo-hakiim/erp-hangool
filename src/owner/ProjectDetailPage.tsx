@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, FileText, Gauge, Pencil, Plus, Send, Trash2, Users } from "lucide-react";
+import { ArrowLeft, FileText, Gauge, Lock, Pencil, Plus, Send, Trash2, Users } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { fmt, useI18n } from "@/i18n";
 import { formatDate } from "@/lib/format";
@@ -69,6 +69,8 @@ export function ProjectDetailPage() {
 
   const p = data.project as Record<string, unknown> & { client: { name: string; phone: string | null; email: string | null } | null; manager: { full_name: string } | null };
   const s = (data.summary ?? {}) as Record<string, number | boolean | string>;
+  // Once the owner approved the BOQ it is locked; changes go through variations (the database enforces it).
+  const boqLocked = data.boq.some((b) => b.status === "approved");
   const latestBoqVersion = data.boq.length ? Math.max(...data.boq.map((b) => b.boq_version as number)) : null;
   const daysToEnd = p.end_date ? Math.round((new Date(p.end_date as string).getTime() - Date.now()) / 86_400_000) : null;
 
@@ -142,8 +144,11 @@ export function ProjectDetailPage() {
         contractValue={Number(p.contract_value ?? 0)} projectBudget={Number(p.budget ?? 0)} canManage={canManageStages} />}
 
       {tab === "boq" && (
-        <Section title={latestBoqVersion ? fmt(t.projects.boqVersion, { v: latestBoqVersion }) : t.projects.tabBoq} live flush>
-          <div className="p-4">
+        <Section title={latestBoqVersion ? fmt(t.projects.boqVersion, { v: latestBoqVersion }) : t.projects.tabBoq} live flush
+          actions={boqLocked ? <Badge tone="green"><Lock className="mr-1 inline h-3 w-3" />{t.eng.boqLocked}</Badge> : undefined}>
+          <div className="space-y-3 p-4">
+            {boqLocked && <Alert tone="info">{t.projects.boqLockedBanner}</Alert>}
+            {!boqLocked && p.status !== "active" && <p className="text-xs text-neutral-500">{t.projects.activeNeedsBoq}</p>}
             <DataTable
               rows={data.boq as Array<Record<string, unknown>>}
               rowKey={(r) => r.id as string}
@@ -243,7 +248,7 @@ export function ProjectDetailPage() {
 
 const EDITABLE_STATUSES = ["pending", "in_progress", "done"];
 
-function StagesTab({ projectId, projectName, stages, pending, invoices, onChanged, contractValue, projectBudget, canManage }: {
+function StagesTab({ projectId, stages, pending, invoices, onChanged, contractValue, projectBudget, canManage }: {
   projectId: string; projectName: string; stages: Stage[]; pending: Set<string>; invoices: Array<{ stage_id: string | null; amount: number }>; onChanged: () => Promise<void>;
   contractValue: number; projectBudget: number; canManage: boolean;
 }) {
@@ -258,12 +263,21 @@ function StagesTab({ projectId, projectName, stages, pending, invoices, onChange
   const [overriding, setOverriding] = useState<Stage | null>(null);
   const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
+  // Only the owner adds or deletes stages (the database enforces it too).
+  const isOwner = auth.hasRole("owner");
+  // Completion gate: BOQ items, materials issued to the stage and a site log. The database checks it again
+  // in request_stage_completion(); only the owner may override, with a reason that goes to the audit log.
+  const [gate, setGate] = useState<{ stage: Stage; gaps: string[] } | null>(null);
+  const [overrideFor, setOverrideFor] = useState<Stage | null>(null);
+  const gapLabel = (g: string) => g === "boq" ? t.projects.gapBoq : g === "materials" ? t.projects.gapMaterials : g === "site_log" ? t.projects.gapSiteLog : g;
+
   async function requestCompletion(st: Stage) {
     setMsg(null);
-    const { error } = await supabase.rpc("request_approval", {
-      p_type: "stage_completion", p_entity_table: "stages", p_entity_id: st.id,
-      p_title: `${st.name} complete — ${projectName}`, p_link: `/owner/projects/${projectId}`,
-    });
+    setGate(null);
+    const gaps = await supabase.rpc("stage_completion_gaps", { p_stage: st.id });
+    if (gaps.error) return setMsg({ tone: "error", text: gaps.error.message });
+    if ((gaps.data as string[]).length > 0) return setGate({ stage: st, gaps: gaps.data as string[] });
+    const { error } = await supabase.rpc("request_stage_completion", { p_stage: st.id });
     if (error) return setMsg({ tone: "error", text: error.message });
     setMsg({ tone: "success", text: t.projects.completionRequested });
     await onChanged();
@@ -285,7 +299,7 @@ function StagesTab({ projectId, projectName, stages, pending, invoices, onChange
   const avgProgress = stages.length ? Math.round(stages.reduce((s, x) => s + x.progress_pct, 0) / stages.length) : 0;
 
   return (
-    <Section title={t.projects.tabStages} live flush actions={canManage ? <Button size="sm" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> {t.projects.addStage}</Button> : undefined}>
+    <Section title={t.projects.tabStages} live flush actions={isOwner ? <Button size="sm" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> {t.projects.addStage}</Button> : undefined}>
       <div className="space-y-3 p-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2">
@@ -300,6 +314,19 @@ function StagesTab({ projectId, projectName, stages, pending, invoices, onChange
         {milestonesOff && <Alert tone="warning">{fmt(t.projects.milestonesMismatch, { sum: money(totalMilestones), contract: money(contractValue), diff: money(Math.abs(totalMilestones - contractValue)) })}</Alert>}
         {budgetsOff && <Alert tone="warning">{fmt(t.projects.budgetsMismatch, { sum: money(totalBudget), budget: money(projectBudget), diff: money(Math.abs(totalBudget - projectBudget)) })}</Alert>}
         {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
+        {gate && (
+          <Alert tone="warning">
+            <p className="font-semibold">{gate.stage.name}: {t.projects.gateMissing}</p>
+            <ul className="mt-1 list-disc pl-5">{gate.gaps.map((g) => <li key={g}>{gapLabel(g)}</li>)}</ul>
+            {isOwner && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="text-xs">{t.projects.gateOwnerHint}</span>
+                <Button size="sm" variant="secondary" onClick={() => setOverrideFor(gate.stage)}>{t.projects.gateOverride}</Button>
+              </div>
+            )}
+          </Alert>
+        )}
+        {canManage && !isOwner && <p className="text-xs text-neutral-500">{t.projects.stagesOwnerOnly}</p>}
         {stages.length === 0 ? <EmptyState title={t.projects.noStages} /> : (
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-neutral-100 text-sm">
@@ -344,7 +371,7 @@ function StagesTab({ projectId, projectName, stages, pending, invoices, onChange
                             <>
                               {canManage && <Button size="sm" variant="ghost" onClick={() => setOverriding(st)} aria-label={t.projects.overrideProgress} title={t.projects.overrideProgress}><Gauge className="h-4 w-4" /></Button>}
                               {(canManage || canMilestone || canBudget) && <Button size="sm" variant="ghost" onClick={() => setEditing(st)} aria-label={t.projects.editStage}><Pencil className="h-4 w-4" /></Button>}
-                              {canManage && <Button size="sm" variant="ghost" onClick={() => remove(st)} aria-label={t.projects.deleteStage}><Trash2 className="h-4 w-4 text-red-600" /></Button>}
+                              {isOwner && <Button size="sm" variant="ghost" onClick={() => remove(st)} aria-label={t.projects.deleteStage}><Trash2 className="h-4 w-4 text-red-600" /></Button>}
                             </>
                           )}
                         </div>
@@ -372,6 +399,10 @@ function StagesTab({ projectId, projectName, stages, pending, invoices, onChange
         )}
         {stages.some((s) => s.status === "verified") && <p className="text-xs text-neutral-500">{t.projects.verifiedNote}</p>}
       </div>
+      {overrideFor && gate && (
+        <GateOverrideModal stage={overrideFor} gaps={gate.gaps.map(gapLabel)} onClose={() => setOverrideFor(null)}
+          onDone={async () => { setOverrideFor(null); setGate(null); setMsg({ tone: "success", text: t.projects.completionRequested }); await onChanged(); }} />
+      )}
       {overriding && (
         <OverrideModal stage={overriding} onClose={() => setOverriding(null)}
           onSaved={async () => { setOverriding(null); setMsg({ tone: "success", text: t.projects.overrideSaved }); await onChanged(); }} />
@@ -387,6 +418,39 @@ function StagesTab({ projectId, projectName, stages, pending, invoices, onChange
         />
       )}
     </Section>
+  );
+}
+
+function GateOverrideModal({ stage, gaps, onClose, onDone }: { stage: Stage; gaps: string[]; onClose: () => void; onDone: () => Promise<void> }) {
+  const { t } = useI18n();
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!reason.trim()) return;
+    setBusy(true);
+    setError(null);
+    const { error: err } = await supabase.rpc("request_stage_completion", { p_stage: stage.id, p_override_reason: reason.trim() });
+    setBusy(false);
+    if (err) return setError(err.message);
+    await onDone();
+  }
+  return (
+    <Modal open onClose={onClose} title={`${t.projects.gateOverrideTitle} · ${stage.name}`}
+      footer={<><Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button><Button type="submit" form="gate-form" loading={busy} disabled={!reason.trim()}>{t.projects.requestCompletion}</Button></>}>
+      <form id="gate-form" onSubmit={submit} className="grid gap-3">
+        {error && <Alert tone="error">{error}</Alert>}
+        <Alert tone="warning">
+          <p className="font-semibold">{t.projects.gateMissing}</p>
+          <ul className="mt-1 list-disc pl-5">{gaps.map((g) => <li key={g}>{g}</li>)}</ul>
+        </Alert>
+        <p className="text-sm text-neutral-600">{t.projects.gateOwnerHint}</p>
+        <Field label={t.projects.gateOverrideReason} htmlFor="gate-reason">
+          <Input id="gate-reason" required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+      </form>
+    </Modal>
   );
 }
 

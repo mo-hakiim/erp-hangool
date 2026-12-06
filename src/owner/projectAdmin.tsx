@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Camera, Download, Eye, EyeOff, FilePlus2, Loader2, Plus, Trash2, Upload, UserRoundCog } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/auth/AuthProvider";
-import { useI18n } from "@/i18n";
+import { fmt, useI18n } from "@/i18n";
 import { formatDate } from "@/lib/format";
 import { useCompany } from "@/features/settings/CompanySettings";
 import { Alert, Badge, Button, EmptyState, Field, Input, Spinner } from "@/components/ui";
@@ -318,7 +318,7 @@ export function FinanceActions({ projectId, clientId, stages, invoices, onChange
  * already in the ledger); an issued invoice keeps its amount and can be cancelled only if nothing was paid.
  */
 export function InvoiceModal({ projectId, clientId, stages, invoice, onClose, onSaved }: {
-  projectId?: string; clientId?: string; stages?: Array<{ id: string; name: string }>; invoice?: InvoiceRecord;
+  projectId?: string; clientId?: string; stages?: Array<{ id: string; name: string; milestone_amount?: number }>; invoice?: InvoiceRecord;
   onClose: () => void; onSaved: () => void;
 }) {
   const { t } = useI18n();
@@ -331,10 +331,15 @@ export function InvoiceModal({ projectId, clientId, stages, invoice, onClose, on
     issue: invoice?.status ?? "pending",
   });
   const stageList = useLoad(async () => {
-    if (stages && f.project === projectId) return stages;
+    if (stages && f.project === projectId && stages.every((s) => "milestone_amount" in s)) return stages;
     if (!f.project) return [];
-    return must(await supabase.from("stages").select("id, name").eq("project_id", f.project).order("seq")) as Array<{ id: string; name: string }>;
+    return must(await supabase.from("stages").select("id, name, milestone_amount").eq("project_id", f.project).order("seq")) as Array<{ id: string; name: string; milestone_amount?: number }>;
   }, [f.project]);
+  // A milestone invoice linked to a stage always carries the stage's milestone amount (the database sets it).
+  const stageMilestone = f.kind === "milestone" && f.stage
+    ? (stageList.data as Array<{ id: string; milestone_amount?: number }> | null)?.find((s) => s.id === f.stage)?.milestone_amount
+    : undefined;
+  const amountFromStage = stageMilestone != null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -349,12 +354,12 @@ export function InvoiceModal({ projectId, clientId, stages, invoice, onClose, on
     let res;
     if (invoice) {
       res = await supabase.from("invoices").update(draft
-        ? { ...common, invoice_type: f.kind, amount: Number(f.amount), status: f.issue }
+        ? { ...common, invoice_type: f.kind, amount: amountFromStage ? Number(stageMilestone) : Number(f.amount), status: f.issue }
         : { ...common, ...(f.issue === "cancelled" ? { status: "cancelled" } : {}) }).eq("id", invoice.id);
     } else {
       const client = clientId ?? projects.data?.find((p) => p.id === f.project)?.client_id;
       res = await supabase.from("invoices").insert({
-        ...common, project_id: f.project, client_id: client, invoice_type: f.kind, amount: Number(f.amount),
+        ...common, project_id: f.project, client_id: client, invoice_type: f.kind, amount: amountFromStage ? Number(stageMilestone) : Number(f.amount),
         status: f.issue, created_by: auth.session?.user.id,
       });
     }
@@ -382,7 +387,8 @@ export function InvoiceModal({ projectId, clientId, stages, invoice, onClose, on
           </Select>
         </Field>
         <div className="sm:col-span-2"><Field label={t.common.description} htmlFor="inv-desc"><Input id="inv-desc" value={f.description} maxLength={160} onChange={set("description")} /></Field></div>
-        <Field label={t.common.amount} htmlFor="inv-amount"><Input id="inv-amount" type="number" min="0.01" step="0.01" required inputMode="decimal" value={f.amount} onChange={set("amount")} disabled={!draft} /></Field>
+        <Field label={t.common.amount} htmlFor="inv-amount"><Input id="inv-amount" type="number" min="0.01" step="0.01" required inputMode="decimal"
+          value={amountFromStage ? String(stageMilestone) : f.amount} onChange={set("amount")} disabled={!draft || amountFromStage} readOnly={amountFromStage} /></Field>
         <Field label={t.finance.dueDate} htmlFor="inv-due"><Input id="inv-due" type="date" value={f.due} onChange={set("due")} /></Field>
         <div className="space-y-2 sm:col-span-2">
           {draft && (["pending", "draft"] as const).map((v) => (
@@ -399,6 +405,68 @@ export function InvoiceModal({ projectId, clientId, stages, invoice, onClose, on
           )}
         </div>
       </form>
+    </Modal>
+  );
+}
+
+/**
+ * The invoice for a stage's milestone, opened from the "Milestone due" notification. Project, client and amount
+ * are read from the approved stage by the database (create_milestone_invoice); nobody types the amount, and
+ * opening it twice returns the same invoice.
+ */
+export function MilestoneInvoiceModal({ stageId, onClose, onSaved }: { stageId: string; onClose: () => void; onSaved: () => void }) {
+  const { t } = useI18n();
+  const { money } = useCompany();
+  const { data, loading, error: loadError } = useLoad(async () => {
+    const st = must(await supabase.from("stages").select("id, name, status, milestone_amount, project:projects(code, name)").eq("id", stageId).maybeSingle()) as
+      { id: string; name: string; status: string; milestone_amount: number; project: { code: string; name: string } | null } | null;
+    const inv = must(await supabase.from("invoices").select("invoice_no").eq("stage_id", stageId).eq("invoice_type", "milestone").neq("status", "cancelled").limit(1)) as Array<{ invoice_no: string }>;
+    return { st, existing: inv[0]?.invoice_no ?? null };
+  }, [stageId]);
+  const [due, setDue] = useState("");
+  const [description, setDescription] = useState("");
+  const [issue, setIssue] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ready = !!data?.st && data.st.status === "verified" && !data.existing;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const res = await supabase.rpc("create_milestone_invoice", {
+      p_stage: stageId, p_due_date: due || null, p_description: description.trim() || null, p_issue: issue,
+    });
+    setBusy(false);
+    if (res.error) return setError(res.error.message);
+    onSaved();
+  }
+
+  return (
+    <Modal open onClose={onClose} title={t.portalAdmin.milestoneInvoice}
+      footer={<><Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button>
+        <Button type="submit" form="ms-inv-form" loading={busy} disabled={!ready}>{t.portalAdmin.createInvoice}</Button></>}>
+      {loading && !data ? <Spinner /> : (
+        <form id="ms-inv-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+          {(error || loadError) && <div className="sm:col-span-2"><Alert tone="error">{error ?? loadError}</Alert></div>}
+          {data?.existing && <div className="sm:col-span-2"><Alert tone="info">{fmt(t.portalAdmin.milestoneExists, { no: data.existing })}</Alert></div>}
+          {data?.st && data.st.status !== "verified" && <div className="sm:col-span-2"><Alert tone="warning">{t.portalAdmin.milestoneNotReady}</Alert></div>}
+          <div className="sm:col-span-2"><p className="text-xs text-neutral-500">{t.portalAdmin.milestoneFromStage}</p></div>
+          <Field label={t.common.project} htmlFor="ms-project"><Input id="ms-project" readOnly disabled value={data?.st?.project ? `${data.st.project.code} · ${data.st.project.name}` : ""} /></Field>
+          <Field label={t.portalAdmin.stage} htmlFor="ms-stage"><Input id="ms-stage" readOnly disabled value={data?.st?.name ?? ""} /></Field>
+          <Field label={t.common.amount} htmlFor="ms-amount"><Input id="ms-amount" readOnly disabled value={data?.st ? money(Number(data.st.milestone_amount)) : ""} /></Field>
+          <Field label={t.finance.dueDate} htmlFor="ms-due"><Input id="ms-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
+          <div className="sm:col-span-2"><Field label={t.common.description} htmlFor="ms-desc"><Input id="ms-desc" maxLength={160} value={description} placeholder={data?.st ? `Milestone: ${data.st.name}` : ""} onChange={(e) => setDescription(e.target.value)} /></Field></div>
+          <div className="space-y-2 sm:col-span-2">
+            {[true, false].map((v) => (
+              <label key={String(v)} className="flex items-center gap-2 text-sm text-neutral-700">
+                <input type="radio" name="ms-issue" className="h-4 w-4" checked={issue === v} onChange={() => setIssue(v)} />
+                {v ? t.portalAdmin.issueNow : t.portalAdmin.keepDraft}
+              </label>
+            ))}
+          </div>
+        </form>
+      )}
     </Modal>
   );
 }

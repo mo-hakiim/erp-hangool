@@ -17,6 +17,9 @@ test("general manager can decide step 1 of a stage completion, but not other pro
     const stage = await stageOf(db, P.villa, 2);
     await db.q("update approvals set status = 'cancelled' where entity_table = 'stages' and entity_id = $1 and status = 'pending'", [stage]);
     await db.q("update stages set status = 'done', progress_pct = 100 where id = $1", [stage]);
+    // the completion gate: BOQ items are seeded; add materials and a site log
+    await db.q("insert into daily_reports (project_id, stage_id, author_id, report_date, progress) values ($1, $2, $3, current_date, 'Columns cast')", [P.villa, stage, U.engineer]);
+    await db.q("insert into material_requests (project_id, stage_id, requested_by, status) values ($1, $2, $3, 'issued')", [P.villa, stage, U.engineer]);
     await db.as("engineer");
     const g = (await db.one("select public.request_approval('stage_completion', 'stages', $1, 'Stage test') as g", [stage])).g;
     await db.admin();

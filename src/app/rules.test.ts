@@ -249,7 +249,8 @@ describe("portals for accountant, project manager, site supervisor and real esta
     const { access } = await import("./nav");
     expect(homePathFor(["site_supervisor"])).toBe("/engineering");
     const eng = (r: RoleCode) => pathsFor(fakeAuth([r])).filter((x) => x.startsWith("/engineering")).sort();
-    expect(eng("site_supervisor")).toEqual(eng("site_engineer"));
+    // same menu, except Approvals: only site engineers decide step 1 of a stage completion
+    expect(eng("site_supervisor")).toEqual(eng("site_engineer").filter((x) => x !== "/engineering/approvals"));
     expect(eng("site_supervisor")).toContain("/engineering/log");
     expect(access.engSite(fakeAuth(["site_supervisor"]))).toBe(true);
     expect(access.engBoq(fakeAuth(["site_supervisor"]))).toBe(false);
@@ -272,5 +273,34 @@ describe("portals for accountant, project manager, site supervisor and real esta
   it("a project manager's old owner links lead to his portal", () => {
     expect(ownerPathFallback("/owner/approvals", fakeAuth(["project_manager"]))).toBe("/manager/approvals");
     expect(ownerPathFallback("/owner/projects/abc", fakeAuth(["project_manager"]))).toBe("/manager/projects/abc");
+  });
+});
+
+describe("approvals, finance and roles (1400)", () => {
+  it("roles without a portal are coming soon: only the plain employee", async () => {
+    const { COMING_SOON_ROLES } = await import("./nav");
+    expect(COMING_SOON_ROLES).toEqual(["employee"]);
+    // every other staff role lands in a real portal
+    for (const r of ["owner", "general_manager", "finance", "accountant", "hr", "procurement", "storekeeper", "project_manager",
+      "site_engineer", "site_supervisor", "qs", "architect", "marketing", "real_estate_officer"] as RoleCode[]) {
+      expect(homePathFor([r])).not.toBe("/home");
+    }
+    expect(homePathFor(["employee"])).toBe("/home");
+  });
+  it("step 1 of a stage completion is labelled 'Project manager or Site engineer'", async () => {
+    const { stepLabel, isPmOrEngineerStep, OWNER_ONLY_TYPES } = await import("@/owner/approvalRules");
+    expect(stepLabel(en, "stage_completion", "project_manager")).toBe("Project manager or Site engineer");
+    expect(stepLabel(en, "material_request", "project_manager")).toBe(en.roles.project_manager);
+    expect(stepLabel(en, "stage_completion", "owner")).toBe(en.roles.owner);
+    expect(isPmOrEngineerStep("stage_completion", "project_manager")).toBe(true);
+    expect(OWNER_ONLY_TYPES).toEqual(expect.arrayContaining(["stage_completion", "boq", "variation", "payroll"]));
+  });
+  it("site engineers get an Approvals page in the engineering portal; old owner links lead there", async () => {
+    const { access } = await import("./nav");
+    expect(pathsFor(fakeAuth(["site_engineer"]))).toContain("/engineering/approvals");
+    expect(pathsFor(fakeAuth(["site_supervisor"]))).not.toContain("/engineering/approvals");
+    expect(access.engApprovals(fakeAuth(["site_engineer"]))).toBe(true);
+    expect(access.engApprovals(fakeAuth(["qs"]))).toBe(false);
+    expect(ownerPathFallback("/owner/approvals", fakeAuth(["site_engineer"]))).toBe("/engineering/approvals");
   });
 });
