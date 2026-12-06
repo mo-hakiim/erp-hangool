@@ -130,9 +130,10 @@ export default function App() {
                 <Route path="payments" element={lazyPage(<PaymentsPage />)} />
                 <Route path="expenses" element={lazyPage(<ExpensesPage />)} />
                 <Route path="projects" element={lazyPage(<ProjectFinancesPage />)} />
+                <Route path="projects/:id" element={lazyPage(<ProjectDetailPage />)} />
                 <Route path="payables" element={lazyPage(<PayablesPage />)} />
                 <Route path="reports" element={lazyPage(<FinanceReportsPage />)} />
-                <Route path="payroll" element={lazyPage(<FinancePayrollPage />)} />
+                <Route path="payroll" element={<Guard allow={access.financePayroll}>{lazyPage(<FinancePayrollPage />)}</Guard>} />
                 <Route path="*" element={<NotFound />} />
               </Route>
 
@@ -141,10 +142,10 @@ export default function App() {
                 <Route index element={lazyPage(<ManagerDashboard />)} />
                 <Route path="projects" element={lazyPage(<ProjectsPage />)} />
                 <Route path="projects/:id" element={lazyPage(<ProjectDetailPage />)} />
-                <Route path="requests" element={lazyPage(<RequestsPage />)} />
+                <Route path="requests" element={<Guard allow={access.managerFull}>{lazyPage(<RequestsPage />)}</Guard>} />
                 <Route path="approvals" element={lazyPage(<ApprovalsPage />)} />
-                <Route path="team" element={lazyPage(<TeamPage />)} />
-                <Route path="finance" element={lazyPage(<ManagerFinancePage />)} />
+                <Route path="team" element={<Guard allow={access.managerFull}>{lazyPage(<TeamPage />)}</Guard>} />
+                <Route path="finance" element={<Guard allow={access.managerFull}>{lazyPage(<ManagerFinancePage />)}</Guard>} />
                 <Route path="*" element={<NotFound />} />
               </Route>
 
@@ -193,10 +194,10 @@ export default function App() {
               </Route>
               {/* Marketing: marketing officer, general manager and owner. The public website reads only the pub_* views. */}
               <Route path="marketing" element={portal(access.marketingPortal)}>
-                <Route index element={lazyPage(<MarketingDashboard />)} />
+                <Route index element={<Guard allow={access.marketingFull}>{lazyPage(<MarketingDashboard />)}</Guard>} />
                 <Route path="leads" element={lazyPage(<LeadsPage />)} />
                 <Route path="listings" element={lazyPage(<ListingsPage />)} />
-                <Route path="website" element={lazyPage(<WebsitePage />)} />
+                <Route path="website" element={<Guard allow={access.marketingFull}>{lazyPage(<WebsitePage />)}</Guard>} />
                 <Route path="*" element={<NotFound />} />
               </Route>
               <Route path="*" element={<NotFound />} />

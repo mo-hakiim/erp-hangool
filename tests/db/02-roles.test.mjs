@@ -40,7 +40,7 @@ const expectations = {
   // Site engineers and architects read projects only through the money-free eng_projects view.
   engineer:    { projects: 0, eng_projects: "assigned", invoices: 0, employees: 1, journal_entries: 0, leads: 0 },
   engineer2:   { projects: 0, eng_projects: "assigned", invoices: 0, journal_entries: 0 },
-  supervisor:  { projects: "assigned", invoices: 0, journal_entries: 0 },
+  supervisor:  { projects: 0, eng_projects: "assigned", invoices: 0, journal_entries: 0 },
   qs:          { projects: "all", invoices: 0, journal_entries: 0 },
   architect:   { projects: 0, eng_projects: "all", invoices: 0 },
   // The seed's PM also holds QS, and the QS reads every project (BOQ on all projects).

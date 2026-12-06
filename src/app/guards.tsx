@@ -61,11 +61,11 @@ export function HomeRedirect() {
  * /owner/approvals?id=…): the same screen in their own portal, if there is one.
  */
 export function ownerPathFallback(path: string, a: Pick<AuthContextValue, "hasRole">): string | null {
-  if (a.hasRole("general_manager")) {
+  if (a.hasRole("general_manager", "project_manager")) {
     const m = path.replace(/^\/owner/, "/manager");
     return /^\/manager(\/(projects(\/[^/]+)?|approvals|requests))?\/?$/.test(m) ? m : null;
   }
-  if (a.hasRole("finance")) {
+  if (a.hasRole("finance", "accountant")) {
     if (path === "/owner/approvals") return "/finance/expenses";
     if (path === "/owner" || path === "/owner/finance") return "/finance";
   }
@@ -73,8 +73,8 @@ export function ownerPathFallback(path: string, a: Pick<AuthContextValue, "hasRo
     if (path === "/owner/approvals") return "/hr/leave";
     if (path === "/owner" || path === "/owner/hr") return "/hr";
   }
-  if (a.hasRole("marketing")) {
-    if (path === "/owner" || path === "/owner/marketing") return "/marketing";
+  if (a.hasRole("marketing", "real_estate_officer")) {
+    if (path === "/owner" || path === "/owner/marketing") return a.hasRole("marketing") ? "/marketing" : "/marketing/listings";
     if (path === "/owner/real-estate") return "/marketing/listings";
   }
   return null;

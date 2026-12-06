@@ -273,8 +273,13 @@ function LogModal({ project, stages, onClose, onSaved }: { project: EngProject; 
   const [date, setDate] = useState(todayIso());
   const [weather, setWeather] = useState<string>("sunny");
   const [workers, setWorkers] = useState("");
-  const [stage, setStage] = useState(stages.find((s) => s.status === "in_progress")?.id ?? "");
+  const firstStage = stages.find((s) => s.status === "in_progress");
+  const [stage, setStage] = useState(firstStage?.id ?? "");
+  // The stage's progress % in this log: the stage is set to it when the report is saved.
+  const [pct, setPct] = useState(firstStage ? String(firstStage.progress_pct) : "");
   const [done, setDone] = useState("");
+  const chosen = stages.find((s) => s.id === stage);
+  const trackProgress = !!chosen && chosen.status !== "verified";
   const [problems, setProblems] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
@@ -291,6 +296,7 @@ function LogModal({ project, stages, onClose, onSaved }: { project: EngProject; 
       const res = await supabase.from("daily_reports").insert({
         project_id: project.id, stage_id: stage || null, author_id: auth.session.user.id, report_date: date, weather,
         workers_present: Number(workers || 0), progress: done.trim(), problems: problems.trim() || null, photo_paths: paths,
+        stage_progress_pct: trackProgress && pct !== "" ? Math.max(0, Math.min(100, Math.round(Number(pct)))) : null,
         client_id: crypto.randomUUID(),
       });
       if (res.error) throw new Error(res.error.message);
@@ -324,10 +330,15 @@ function LogModal({ project, stages, onClose, onSaved }: { project: EngProject; 
         </fieldset>
         {stages.length > 0 && (
           <Field label={`${t.eng.stage} (${t.common.optional})`} htmlFor="log-stage">
-            <Select id="log-stage" value={stage} onChange={(e) => setStage(e.target.value)}>
+            <Select id="log-stage" value={stage} onChange={(e) => { setStage(e.target.value); setPct(String(stages.find((s) => s.id === e.target.value)?.progress_pct ?? "")); }}>
               <option value="">{t.eng.noStage}</option>
               {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </Select>
+          </Field>
+        )}
+        {trackProgress && (
+          <Field label={t.eng.stageProgressPct} htmlFor="log-pct" hint={t.eng.stageProgressHint}>
+            <Input id="log-pct" type="number" min="0" max="100" step="1" inputMode="numeric" required value={pct} onChange={(e) => setPct(e.target.value)} />
           </Field>
         )}
         <Field label={t.eng.workDone} htmlFor="log-done"><Textarea id="log-done" required rows={3} maxLength={2000} value={done} onChange={(e) => setDone(e.target.value)} /></Field>

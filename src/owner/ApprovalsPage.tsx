@@ -163,7 +163,9 @@ function RequestDetail({ request, threshold, onDecided }: { request: Request; th
       void supabase.rpc("team_manager_may_decide", { p_step: cur.id }).then(({ data }) => setTeamMay(Boolean(data)));
     }
   }, [cur?.id, request.type]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hasRole = (!!cur?.role && auth.roles.includes(cur.role.code)) || managerMay || teamMay;
+  // The general manager may also decide step 1 (project manager) of a stage completion.
+  const gmCovers = cur?.role?.code === "project_manager" && request.type === "stage_completion" && auth.hasRole("general_manager");
+  const hasRole = (!!cur?.role && auth.roles.includes(cur.role.code)) || managerMay || teamMay || gmCovers;
   const canDecide = !!cur && hasRole && !isRequester;
 
   async function decide(approve: boolean) {

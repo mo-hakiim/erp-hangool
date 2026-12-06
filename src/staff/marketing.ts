@@ -43,7 +43,7 @@ export type WebNews = {
 /** Marketing, the general manager and the owner write everything here; only management deletes leads. */
 export function marketingRights(a: Pick<AuthContextValue, "hasRole">) {
   const mgmt = a.hasRole("owner", "general_manager");
-  return { write: mgmt || a.hasRole("marketing"), deleteLeads: mgmt };
+  return { write: mgmt || a.hasRole("marketing", "real_estate_officer"), deleteLeads: mgmt };
 }
 
 const num = (v: unknown) => (v == null ? null : Number(v));

@@ -109,6 +109,8 @@ export function StaffPage() {
 function RolePicker({ value, onChange }: { value: RoleCode[]; onChange: (v: RoleCode[]) => void }) {
   const { t } = useI18n();
   return (
+    <div className="space-y-2">
+    {value.length > 1 && <Alert tone="warning">{t.staff.multiRoleWarning}</Alert>}
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       {ALL_ROLES.map((r) => (
         <label key={r} className="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2 text-sm hover:bg-neutral-50">
@@ -117,6 +119,7 @@ function RolePicker({ value, onChange }: { value: RoleCode[]; onChange: (v: Role
           {t.roles[r]}
         </label>
       ))}
+    </div>
     </div>
   );
 }
@@ -189,7 +192,8 @@ function InviteModal({ onClose, onDone, friendly }: { onClose: () => void; onDon
     });
     setBusy(false);
     if (res.error) return setError(friendly(res.error));
-    onDone(mode === "create" ? fmt(t.portalAdmin.created, { email: email.trim() }) : fmt(t.staff.inviteSent, { email: email.trim() }));
+    const done = mode === "create" ? fmt(t.portalAdmin.created, { email: email.trim() }) : fmt(t.staff.inviteSent, { email: email.trim() });
+    onDone(`${done} ${t.staff.testNewAccount}`);
   }
 
   return (
@@ -229,6 +233,7 @@ function InviteModal({ onClose, onDone, friendly }: { onClose: () => void; onDon
                 <span className="block text-xs text-neutral-500">{m === "create" ? t.portalAdmin.modePasswordHint : t.portalAdmin.modeInviteHint}</span></span>
             </label>
           ))}
+          {mode === "invite" && <Alert tone="warning">{t.staff.inviteNeedsSmtp}</Alert>}
           {mode === "create" && (
             <div className="flex items-end gap-2 pt-2">
               <div className="flex-1"><Field label={t.portalAdmin.tempPassword} htmlFor="inv-pw" hint={t.auth.passwordRules}>

@@ -445,7 +445,7 @@ export function ProjectFinancesView({ linkBase }: { linkBase?: string }) {
 
 export function ProjectFinancesPage() {
   const { t } = useI18n();
-  return <div><PageHeader title={t.staffPortal.projectFinancesTitle} subtitle={t.staffPortal.projectFinancesSubtitle} actions={<LiveBadge />} /><ProjectFinancesView /></div>;
+  return <div><PageHeader title={t.staffPortal.projectFinancesTitle} subtitle={t.staffPortal.projectFinancesSubtitle} actions={<LiveBadge />} /><ProjectFinancesView linkBase="/finance/projects" /></div>;
 }
 
 // ---------------------------------------------------------------- reports

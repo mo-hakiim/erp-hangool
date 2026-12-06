@@ -17,6 +17,9 @@ import { InvoicesView, MoneyCards, PaymentsView, ProjectFinancesView } from "./F
 export function ManagerDashboard() {
   const { t } = useI18n();
   const navigate = useNavigate();
+  // A project manager sees only his own projects and the approvals he may decide (the database limits the rows);
+  // company-wide client requests and the finance summary are for the general manager and owner.
+  const full = useAuth().hasRole("owner", "general_manager");
   const { data, error } = useLoad(async () => {
     const [projects, approvals, requests] = await Promise.all([
       supabase.from("project_summary").select("project_id, code, name, status, progress_pct, end_date, is_delayed").in("status", ["design", "boq", "active"]).order("end_date", { nullsFirst: false }),
@@ -39,8 +42,8 @@ export function ManagerDashboard() {
             <StatCard label={t.staffPortal.behindSchedule} value={data.projects.filter((p) => p.is_delayed).length} icon={<AlertTriangle className="h-4 w-4" />} tone="red" />
             <StatCard label={t.staffPortal.pendingApprovals} value={data.approvals} icon={<CheckSquare className="h-4 w-4" />} tone="amber"
               hint={<button className="font-medium text-primary hover:underline" onClick={() => navigate("/manager/approvals")}>{t.common.open}</button>} />
-            <StatCard label={t.staffPortal.openRequests} value={data.requests} icon={<MessagesSquare className="h-4 w-4" />} tone="green"
-              hint={<button className="font-medium text-primary hover:underline" onClick={() => navigate("/manager/requests")}>{t.common.open}</button>} />
+            {full && <StatCard label={t.staffPortal.openRequests} value={data.requests} icon={<MessagesSquare className="h-4 w-4" />} tone="green"
+              hint={<button className="font-medium text-primary hover:underline" onClick={() => navigate("/manager/requests")}>{t.common.open}</button>} />}
           </div>
           <Section title={t.staffPortal.activeProjectsProgress} flush>
             <div className="p-4">
@@ -56,10 +59,12 @@ export function ManagerDashboard() {
                 ]} emptyTitle={t.common.noResults} />
             </div>
           </Section>
-          <div>
-            <h2 className="mb-3 font-display text-sm font-semibold text-neutral-900">{t.staffPortal.monthSummaryReadOnly}</h2>
-            <MoneyCards live={false} />
-          </div>
+          {full && (
+            <div>
+              <h2 className="mb-3 font-display text-sm font-semibold text-neutral-900">{t.staffPortal.monthSummaryReadOnly}</h2>
+              <MoneyCards live={false} />
+            </div>
+          )}
         </div>
       )}
     </div>

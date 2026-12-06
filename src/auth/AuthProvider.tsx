@@ -166,12 +166,14 @@ export function useAuth() {
 export function homePathFor(roles: RoleCode[]) {
   if (roles.includes("owner")) return "/owner";
   if (roles.includes("general_manager")) return "/manager";
-  if (roles.includes("finance")) return "/finance";
+  if (roles.includes("finance") || roles.includes("accountant")) return "/finance";
   if (roles.includes("procurement")) return "/procurement";
   if (roles.includes("storekeeper")) return "/inventory";
   if (roles.includes("hr")) return "/hr";
   if (roles.includes("marketing")) return "/marketing";
-  if (roles.some((r) => r === "site_engineer" || r === "qs" || r === "architect")) return "/engineering";
+  if (roles.includes("project_manager")) return "/manager";
+  if (roles.some((r) => r === "site_engineer" || r === "site_supervisor" || r === "qs" || r === "architect")) return "/engineering";
+  if (roles.includes("real_estate_officer")) return "/marketing/listings";
   if (roles.includes("client") && roles.length === 1) return "/client";
   return "/home";
 }

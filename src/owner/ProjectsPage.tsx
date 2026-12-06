@@ -35,7 +35,7 @@ export function ProjectsPage() {
   const { money } = useCompany();
   const navigate = useNavigate();
   const base = usePortalBase();
-  const canEdit = useAuth().can("projects", true);
+  const canEdit = useAuth().hasRole("owner", "general_manager"); // new projects: owner and general manager only
   const [creating, setCreating] = useState(false);
 
   const { data, error, loading, reload } = useLoad(async () => {

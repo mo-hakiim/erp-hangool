@@ -219,3 +219,58 @@ describe("marketing portal", () => {
     expect(ownerPathFallback("/owner/finance", fakeAuth(["marketing"]))).toBeNull();
   });
 });
+
+describe("portals for accountant, project manager, site supervisor and real estate officer", () => {
+  const portalRoots = /^\/(owner|manager|finance|hr|procurement|inventory|engineering|marketing)/;
+  it("accountant lands in Finance, without payroll", async () => {
+    const { access } = await import("./nav");
+    expect(homePathFor(["accountant"])).toBe("/finance");
+    const a = fakeAuth(["accountant"]);
+    const p = pathsFor(a);
+    expect(p).toContain("/finance");
+    expect(p).toContain("/finance/invoices");
+    expect(p).not.toContain("/finance/payroll");
+    expect(p).not.toContain("/home");
+    expect(access.financePortal(a)).toBe(true);
+    expect(access.financePayroll(a)).toBe(false);
+    expect(access.financePayroll(fakeAuth(["finance"]))).toBe(true);
+  });
+  it("project manager lands in the manager portal with projects and approvals only", async () => {
+    const { access } = await import("./nav");
+    expect(homePathFor(["project_manager"])).toBe("/manager");
+    const a = fakeAuth(["project_manager"]);
+    expect(pathsFor(a).filter((x) => portalRoots.test(x)).sort()).toEqual(["/manager", "/manager/approvals", "/manager/projects"]);
+    expect(access.managerPortal(a)).toBe(true);
+    expect(access.managerFull(a)).toBe(false);
+    expect(access.managerFull(fakeAuth(["general_manager"]))).toBe(true);
+    expect(pathsFor(a)).not.toContain("/home");
+  });
+  it("site supervisor gets the site engineer's engineering menu", async () => {
+    const { access } = await import("./nav");
+    expect(homePathFor(["site_supervisor"])).toBe("/engineering");
+    const eng = (r: RoleCode) => pathsFor(fakeAuth([r])).filter((x) => x.startsWith("/engineering")).sort();
+    expect(eng("site_supervisor")).toEqual(eng("site_engineer"));
+    expect(eng("site_supervisor")).toContain("/engineering/log");
+    expect(access.engSite(fakeAuth(["site_supervisor"]))).toBe(true);
+    expect(access.engBoq(fakeAuth(["site_supervisor"]))).toBe(false);
+  });
+  it("real estate officer sees listings and inquiries only", async () => {
+    const { access } = await import("./nav");
+    expect(homePathFor(["real_estate_officer"])).toBe("/marketing/listings");
+    const a = fakeAuth(["real_estate_officer"]);
+    expect(pathsFor(a).filter((x) => portalRoots.test(x)).sort()).toEqual(["/marketing/leads", "/marketing/listings"]);
+    expect(access.marketingPortal(a)).toBe(true);
+    expect(access.marketingFull(a)).toBe(false);
+    expect(pathsFor(a)).not.toContain("/home");
+  });
+  it("only plain employees still land on the basic home page", () => {
+    for (const r of ["accountant", "project_manager", "site_supervisor", "real_estate_officer"] as RoleCode[]) {
+      expect(pathsFor(fakeAuth([r]))).not.toContain("/home");
+    }
+    expect(pathsFor(fakeAuth(["employee"]))).toContain("/home");
+  });
+  it("a project manager's old owner links lead to his portal", () => {
+    expect(ownerPathFallback("/owner/approvals", fakeAuth(["project_manager"]))).toBe("/manager/approvals");
+    expect(ownerPathFallback("/owner/projects/abc", fakeAuth(["project_manager"]))).toBe("/manager/projects/abc");
+  });
+});

@@ -64,6 +64,10 @@ Deploy it once (either way works):
 
 Then, in Authentication → URL configuration, make sure `/reset-password` on your app address is an
 allowed redirect URL — invite emails send people there to choose their password.
+
+**Invite emails and custom email (SMTP).** Supabase's built-in email only delivers to members of your own Supabase
+team (and only a few per hour), so an invite may never reach a real client or staff member. Until you set up
+custom SMTP (Authentication → Emails → SMTP settings), create people with a **temporary password** (the default).
 For real use, set up your own SMTP under Authentication → Emails (Supabase's built-in sender is
 rate-limited and meant for testing).
 

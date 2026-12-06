@@ -36,6 +36,18 @@ export async function openSigned(bucket: "documents" | "project-photos", path: s
   if (data?.signedUrl && win) win.location.href = data.signedUrl; else win?.close();
 }
 
+/** Saves the file to the device (the browser's download), instead of showing it in a tab. */
+export async function downloadSigned(bucket: "documents" | "project-photos", path: string, fileName: string) {
+  const { data } = await supabase.storage.from(bucket).createSignedUrl(path, 600, { download: fileName });
+  if (!data?.signedUrl) return;
+  const a = document.createElement("a");
+  a.href = data.signedUrl;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 /** Creates a document (+ version 1 + file) on a project or an employee; optionally shares it with the client role. */
 export async function uploadDocument(opts: { projectId: string | null; employeeId?: string | null; title: string; category: string; file: File; share: boolean; userId: string }) {
   // The id is made here: reading a just-inserted document back in the same request is refused by its access rule.
@@ -181,7 +193,8 @@ type Doc = { id: string; title: string; category: string; updated_at: string; ve
 export function DocumentsPanel({ projectId }: { projectId: string }) {
   const { t, locale } = useI18n();
   const auth = useAuth();
-  const [form, setForm] = useState({ title: "", category: "contract", share: true });
+  // Hidden from the client unless it is a contract (the person can still tick the box).
+  const [form, setForm] = useState({ title: "", category: "general", share: false });
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -196,7 +209,7 @@ export function DocumentsPanel({ projectId }: { projectId: string }) {
     setError(null);
     try {
       await uploadDocument({ projectId, title: form.title.trim() || file.name, category: form.category, file, share: form.share, userId: auth.session.user.id });
-      setForm({ title: "", category: form.category, share: true });
+      setForm({ title: "", category: form.category, share: form.category === "contract" });
       setFile(null);
       const input = document.getElementById("doc-file") as HTMLInputElement | null;
       if (input) input.value = "";
@@ -223,7 +236,7 @@ export function DocumentsPanel({ projectId }: { projectId: string }) {
           <Input id="doc-title" value={form.title} maxLength={140} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} />
         </Field>
         <Field label={t.portalAdmin.docCategory} htmlFor="doc-cat">
-          <Select id="doc-cat" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}>
+          <Select id="doc-cat" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value, share: e.target.value === "contract" }))}>
             {DOC_CATEGORIES.map((c) => <option key={c} value={c}>{t.client.docCategory[c]}</option>)}
           </Select>
         </Field>
@@ -248,7 +261,8 @@ export function DocumentsPanel({ projectId }: { projectId: string }) {
                 <button onClick={() => toggle(d)} title={shared(d) ? t.portalAdmin.hide : t.portalAdmin.show}>
                   <Badge tone={shared(d) ? "green" : "slate"}>{shared(d) ? t.portalAdmin.sharedWithClient : t.portalAdmin.hiddenFromClient}</Badge>
                 </button>
-                {v && <Button size="sm" variant="secondary" onClick={() => openSigned("documents", v.storage_path)}><Download className="h-4 w-4" /> {t.portalAdmin.download}</Button>}
+                {v && <Button size="sm" variant="secondary" onClick={() => openSigned("documents", v.storage_path)}><Eye className="h-4 w-4" /> {t.portalAdmin.view}</Button>}
+                {v && <Button size="sm" variant="secondary" onClick={() => downloadSigned("documents", v.storage_path, v.file_name)}><Download className="h-4 w-4" /> {t.portalAdmin.download}</Button>}
               </li>
             );
           })}

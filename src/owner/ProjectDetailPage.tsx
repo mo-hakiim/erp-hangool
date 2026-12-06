@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, FileText, Pencil, Plus, Send, Trash2, Users } from "lucide-react";
+import { ArrowLeft, FileText, Gauge, Pencil, Plus, Send, Trash2, Users } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { fmt, useI18n } from "@/i18n";
 import { formatDate } from "@/lib/format";
@@ -29,7 +29,10 @@ export function ProjectDetailPage() {
   const [tab, setTab] = useState<TabKey>("overview");
   const auth = useAuth();
   const base = usePortalBase();
-  const canEditProject = auth.can("projects", true);
+  // The project record (client, contract value, budget) is for the owner and general manager; a project
+  // manager runs the stages of his own projects (checked again by the database).
+  const canEditProject = auth.hasRole("owner", "general_manager");
+  const canManageStages = auth.can("projects", true);
   const canEditMoney = auth.can("finance", true);
   const [editing, setEditing] = useState(false);
 
@@ -135,7 +138,8 @@ export function ProjectDetailPage() {
         </div>
       )}
 
-      {tab === "stages" && <StagesTab projectId={id} projectName={p.name as string} stages={data.stages} pending={data.pendingStageIds} invoices={data.invoices as Array<{ stage_id: string | null; amount: number }>} onChanged={reload} />}
+      {tab === "stages" && <StagesTab projectId={id} projectName={p.name as string} stages={data.stages} pending={data.pendingStageIds} invoices={data.invoices as Array<{ stage_id: string | null; amount: number }>} onChanged={reload}
+        contractValue={Number(p.contract_value ?? 0)} projectBudget={Number(p.budget ?? 0)} canManage={canManageStages} />}
 
       {tab === "boq" && (
         <Section title={latestBoqVersion ? fmt(t.projects.boqVersion, { v: latestBoqVersion }) : t.projects.tabBoq} live flush>
@@ -239,12 +243,19 @@ export function ProjectDetailPage() {
 
 const EDITABLE_STATUSES = ["pending", "in_progress", "done"];
 
-function StagesTab({ projectId, projectName, stages, pending, invoices, onChanged }: {
+function StagesTab({ projectId, projectName, stages, pending, invoices, onChanged, contractValue, projectBudget, canManage }: {
   projectId: string; projectName: string; stages: Stage[]; pending: Set<string>; invoices: Array<{ stage_id: string | null; amount: number }>; onChanged: () => Promise<void>;
+  contractValue: number; projectBudget: number; canManage: boolean;
 }) {
   const { t, locale } = useI18n();
   const { money } = useCompany();
+  const auth = useAuth();
+  // Milestone amounts: owner and Finance. Budgets: owner, general manager, project manager, quantity surveyor.
+  // (The database enforces both; this only decides what to show.)
+  const canMilestone = auth.hasRole("owner", "finance");
+  const canBudget = canManage || auth.hasRole("qs");
   const [editing, setEditing] = useState<Stage | "new" | null>(null);
+  const [overriding, setOverriding] = useState<Stage | null>(null);
   const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
   async function requestCompletion(st: Stage) {
@@ -267,10 +278,27 @@ function StagesTab({ projectId, projectName, stages, pending, invoices, onChange
 
   const totalBudget = stages.reduce((s, x) => s + x.budget_amount, 0);
   const totalMilestones = stages.reduce((s, x) => s + x.milestone_amount, 0);
+  // Money is compared to the cent so rounding noise never raises a warning.
+  const off = (a: number, b: number) => Math.abs(Math.round(a * 100) - Math.round(b * 100)) >= 1;
+  const milestonesOff = stages.length > 0 && off(totalMilestones, contractValue);
+  const budgetsOff = stages.length > 0 && projectBudget > 0 && off(totalBudget, projectBudget);
+  const avgProgress = stages.length ? Math.round(stages.reduce((s, x) => s + x.progress_pct, 0) / stages.length) : 0;
 
   return (
-    <Section title={t.projects.tabStages} live flush actions={<Button size="sm" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> {t.projects.addStage}</Button>}>
+    <Section title={t.projects.tabStages} live flush actions={canManage ? <Button size="sm" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> {t.projects.addStage}</Button> : undefined}>
       <div className="space-y-3 p-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2">
+            <p className="text-xs uppercase tracking-wide text-neutral-500">{t.projects.contractValueTop}</p>
+            <p className="text-lg font-semibold tabular-nums text-neutral-900">{money(contractValue)}</p>
+          </div>
+          <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2">
+            <p className="text-xs uppercase tracking-wide text-neutral-500">{t.projects.projectBudgetTop}</p>
+            <p className="text-lg font-semibold tabular-nums text-neutral-900">{money(projectBudget)}</p>
+          </div>
+        </div>
+        {milestonesOff && <Alert tone="warning">{fmt(t.projects.milestonesMismatch, { sum: money(totalMilestones), contract: money(contractValue), diff: money(Math.abs(totalMilestones - contractValue)) })}</Alert>}
+        {budgetsOff && <Alert tone="warning">{fmt(t.projects.budgetsMismatch, { sum: money(totalBudget), budget: money(projectBudget), diff: money(Math.abs(totalBudget - projectBudget)) })}</Alert>}
         {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
         {stages.length === 0 ? <EmptyState title={t.projects.noStages} /> : (
           <div className="overflow-x-auto">
@@ -314,8 +342,9 @@ function StagesTab({ projectId, projectName, stages, pending, invoices, onChange
                           )}
                           {st.status !== "verified" && (
                             <>
-                              <Button size="sm" variant="ghost" onClick={() => setEditing(st)} aria-label={t.projects.editStage}><Pencil className="h-4 w-4" /></Button>
-                              <Button size="sm" variant="ghost" onClick={() => remove(st)} aria-label={t.projects.deleteStage}><Trash2 className="h-4 w-4 text-red-600" /></Button>
+                              {canManage && <Button size="sm" variant="ghost" onClick={() => setOverriding(st)} aria-label={t.projects.overrideProgress} title={t.projects.overrideProgress}><Gauge className="h-4 w-4" /></Button>}
+                              {(canManage || canMilestone || canBudget) && <Button size="sm" variant="ghost" onClick={() => setEditing(st)} aria-label={t.projects.editStage}><Pencil className="h-4 w-4" /></Button>}
+                              {canManage && <Button size="sm" variant="ghost" onClick={() => remove(st)} aria-label={t.projects.deleteStage}><Trash2 className="h-4 w-4 text-red-600" /></Button>}
                             </>
                           )}
                         </div>
@@ -335,10 +364,21 @@ function StagesTab({ projectId, projectName, stages, pending, invoices, onChange
             </table>
           </div>
         )}
+        {stages.length > 0 && (
+          <p className="text-xs text-neutral-600">
+            {fmt(t.projects.progressFormula, { calc: `(${stages.map((s) => s.progress_pct).join(" + ")}) ÷ ${stages.length}`, pct: avgProgress })}
+            {" "}{t.projects.progressFromLog}
+          </p>
+        )}
         {stages.some((s) => s.status === "verified") && <p className="text-xs text-neutral-500">{t.projects.verifiedNote}</p>}
       </div>
+      {overriding && (
+        <OverrideModal stage={overriding} onClose={() => setOverriding(null)}
+          onSaved={async () => { setOverriding(null); setMsg({ tone: "success", text: t.projects.overrideSaved }); await onChanged(); }} />
+      )}
       {editing && (
         <StageModal
+          canManage={canManage} canMilestone={canMilestone} canBudget={canBudget}
           projectId={projectId}
           stage={editing === "new" ? null : editing}
           nextSeq={stages.length ? Math.max(...stages.map((s) => s.seq)) + 1 : 1}
@@ -350,12 +390,15 @@ function StagesTab({ projectId, projectName, stages, pending, invoices, onChange
   );
 }
 
-function StageModal({ projectId, stage, nextSeq, onClose, onSaved }: { projectId: string; stage: Stage | null; nextSeq: number; onClose: () => void; onSaved: () => void }) {
+function StageModal({ projectId, stage, nextSeq, onClose, onSaved, canManage, canMilestone, canBudget }: {
+  projectId: string; stage: Stage | null; nextSeq: number; onClose: () => void; onSaved: () => void;
+  canManage: boolean; canMilestone: boolean; canBudget: boolean;
+}) {
   const { t } = useI18n();
   const [f, setF] = useState({
     name: stage?.name ?? "", seq: String(stage?.seq ?? nextSeq), planned_start: stage?.planned_start ?? "", planned_end: stage?.planned_end ?? "",
     budget_amount: String(stage?.budget_amount ?? ""), milestone_amount: String(stage?.milestone_amount ?? ""),
-    progress_pct: String(stage?.progress_pct ?? 0), status: stage?.status ?? "pending",
+    status: stage?.status ?? "pending",
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -365,16 +408,29 @@ function StageModal({ projectId, stage, nextSeq, onClose, onSaved }: { projectId
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const row = {
-      name: f.name.trim(), seq: Number(f.seq), planned_start: f.planned_start || null, planned_end: f.planned_end || null,
-      budget_amount: Number(f.budget_amount || 0), milestone_amount: Number(f.milestone_amount || 0),
-      progress_pct: Math.max(0, Math.min(100, Number(f.progress_pct || 0))), status: f.status,
-    };
-    const { error } = stage
-      ? await supabase.from("stages").update(row).eq("id", stage.id)
-      : await supabase.from("stages").insert({ ...row, project_id: projectId });
+    let id = stage?.id ?? null;
+    if (canManage) {
+      const row = { name: f.name.trim(), seq: Number(f.seq), planned_start: f.planned_start || null, planned_end: f.planned_end || null, status: f.status };
+      const res = stage
+        ? await supabase.from("stages").update(row).eq("id", stage.id)
+        : await supabase.from("stages").insert({ ...row, project_id: projectId }).select("id").single();
+      if (res.error) {
+        setBusy(false);
+        return setError(res.error.message.includes("stages_project_id_seq_key") ? `${t.projects.seq}: ${f.seq} — already used` : res.error.message);
+      }
+      if (!stage) id = (res.data as { id: string }).id;
+    }
+    // Amounts go through set_stage_amounts(): the database checks who may change which one.
+    const budget = canBudget ? Number(f.budget_amount || 0) : stage?.budget_amount ?? 0;
+    const milestone = canMilestone ? Number(f.milestone_amount || 0) : stage?.milestone_amount ?? 0;
+    if (id && (budget !== (stage?.budget_amount ?? 0) || milestone !== (stage?.milestone_amount ?? 0))) {
+      const { error: amountErr } = await supabase.rpc("set_stage_amounts", { p_stage: id, p_budget: budget, p_milestone: milestone });
+      if (amountErr) {
+        setBusy(false);
+        return setError(amountErr.message);
+      }
+    }
     setBusy(false);
-    if (error) return setError(error.message.includes("stages_project_id_seq_key") ? `${t.projects.seq}: ${f.seq} — already used` : error.message);
     onSaved();
   }
 
@@ -383,19 +439,54 @@ function StageModal({ projectId, stage, nextSeq, onClose, onSaved }: { projectId
       footer={<><Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button><Button type="submit" form="stage-form" loading={busy}>{busy ? t.app.saving : t.app.save}</Button></>}>
       <form id="stage-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
         {error && <div className="sm:col-span-2"><Alert tone="error">{error}</Alert></div>}
-        <Field label={t.projects.stageName} htmlFor="s-name"><Input id="s-name" required list="stage-names" value={f.name} onChange={set("name")} /></Field>
+        <Field label={t.projects.stageName} htmlFor="s-name"><Input id="s-name" required list="stage-names" disabled={!canManage} value={f.name} onChange={set("name")} /></Field>
         <datalist id="stage-names">{["foundation", "columns", "walls", "roof", "finishing"].map((n) => <option key={n} value={n} />)}</datalist>
-        <Field label={t.projects.seq} htmlFor="s-seq"><Input id="s-seq" type="number" min="1" required value={f.seq} onChange={set("seq")} /></Field>
-        <Field label={t.projects.plannedStart} htmlFor="s-start"><Input id="s-start" type="date" value={f.planned_start} onChange={set("planned_start")} /></Field>
-        <Field label={t.projects.plannedEnd} htmlFor="s-end"><Input id="s-end" type="date" min={f.planned_start || undefined} value={f.planned_end} onChange={set("planned_end")} /></Field>
-        <Field label={t.projects.stageBudget} htmlFor="s-budget"><Input id="s-budget" type="number" min="0" step="0.01" value={f.budget_amount} onChange={set("budget_amount")} /></Field>
-        <Field label={t.projects.milestone} htmlFor="s-ms"><Input id="s-ms" type="number" min="0" step="0.01" value={f.milestone_amount} onChange={set("milestone_amount")} /></Field>
-        <Field label={t.projects.progressPct} htmlFor="s-prog"><Input id="s-prog" type="number" min="0" max="100" value={f.progress_pct} onChange={set("progress_pct")} /></Field>
+        <Field label={t.projects.seq} htmlFor="s-seq"><Input id="s-seq" type="number" min="1" required disabled={!canManage} value={f.seq} onChange={set("seq")} /></Field>
+        <Field label={t.projects.plannedStart} htmlFor="s-start"><Input id="s-start" type="date" disabled={!canManage} value={f.planned_start} onChange={set("planned_start")} /></Field>
+        <Field label={t.projects.plannedEnd} htmlFor="s-end"><Input id="s-end" type="date" disabled={!canManage} min={f.planned_start || undefined} value={f.planned_end} onChange={set("planned_end")} /></Field>
+        <Field label={t.projects.stageBudget} htmlFor="s-budget" hint={canBudget ? undefined : t.projects.budgetLocked}>
+          <Input id="s-budget" type="number" min="0" step="0.01" disabled={!canBudget} value={f.budget_amount} onChange={set("budget_amount")} />
+        </Field>
+        <Field label={t.projects.milestone} htmlFor="s-ms" hint={canMilestone ? undefined : t.projects.milestoneLocked}>
+          <Input id="s-ms" type="number" min="0" step="0.01" disabled={!canMilestone} value={f.milestone_amount} onChange={set("milestone_amount")} />
+        </Field>
         <Field label={t.common.status} htmlFor="s-status">
-          <Select id="s-status" value={f.status} onChange={set("status")}>
+          <Select id="s-status" disabled={!canManage} value={f.status} onChange={set("status")}>
             {EDITABLE_STATUSES.map((s) => <option key={s} value={s}>{statusLabel(t, s)}</option>)}
           </Select>
         </Field>
+        <p className="self-end text-xs text-neutral-500">{t.projects.progressFromLog}</p>
+      </form>
+    </Modal>
+  );
+}
+
+/** A manager replaces the progress % of a stage. A reason is required; the database writes who / when / old / new to the audit log. */
+function OverrideModal({ stage, onClose, onSaved }: { stage: Stage; onClose: () => void; onSaved: () => void }) {
+  const { t } = useI18n();
+  const [pct, setPct] = useState(String(stage.progress_pct));
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const { error: err } = await supabase.rpc("override_stage_progress", { p_stage: stage.id, p_pct: Math.round(Number(pct)), p_reason: reason.trim() });
+    setBusy(false);
+    if (err) return setError(err.message);
+    onSaved();
+  }
+
+  return (
+    <Modal open onClose={onClose} title={`${t.projects.overrideTitle} · ${stage.name}`}
+      footer={<><Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button><Button type="submit" form="override-form" loading={busy}>{busy ? t.app.saving : t.app.save}</Button></>}>
+      <form id="override-form" onSubmit={submit} className="grid gap-4">
+        <p className="text-sm text-neutral-600">{t.projects.overrideHelp}</p>
+        {error && <Alert tone="error">{error}</Alert>}
+        <Field label={t.projects.progressPct} htmlFor="o-pct"><Input id="o-pct" type="number" min="0" max="100" step="1" required value={pct} onChange={(e) => setPct(e.target.value)} /></Field>
+        <Field label={t.projects.overrideReason} htmlFor="o-reason"><Input id="o-reason" required maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
       </form>
     </Modal>
   );
