@@ -1,19 +1,22 @@
 import { useState } from "react";
-import { Banknote, Landmark, Smartphone, Wallet } from "lucide-react";
-import { useI18n } from "@/i18n";
-import { cn } from "@/lib/format";
+import { Banknote, Download, Landmark, Smartphone, Wallet } from "lucide-react";
+import { fmt, useI18n } from "@/i18n";
+import { cn, formatDate } from "@/lib/format";
 import { useCompany } from "@/features/settings/CompanySettings";
-import { Card, PageHeader } from "@/components/ui";
-import { DemoBadge, Section, StatCard, Tabs, statusLabel } from "@/components/blocks";
+import { Button, Card, PageHeader } from "@/components/ui";
+import { Section, StatCard, StatusBadge, Tabs, statusLabel } from "@/components/blocks";
 import { DataTable } from "@/components/DataTable";
 import { BarChartCard, DonutChartCard, LineChartCard, brandColor } from "@/components/charts";
 import { financeDemo as d } from "@/demo/ownerDemo";
+import { exportXlsx } from "@/lib/export";
 
 type Tab = "income" | "cash" | "ar" | "ap" | "invoices" | "payments" | "receipts" | "pl" | "cashflow";
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+/** Part of the invoice is paid but it is not fully paid (whatever its status says). */
+const isPartlyPaid = (i: { status: string; amount: number; paid: number }) => i.status !== "cancelled" && i.status !== "draft" && i.paid > 0 && i.paid < i.amount;
 
 export function FinancePage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { money } = useCompany();
   const [tab, setTab] = useState<Tab>("income");
   const methodOptions = ["zaad", "edahab", "evc", "sifalo_pay", "bank", "cash"].map((m) => ({ value: m, label: m }));
@@ -24,9 +27,28 @@ export function FinancePage() {
   const invRows = d.invoices.map((i) => ({ ...i, outstanding: i.status === "cancelled" ? 0 : i.amount - i.paid }));
   const rev = sum(d.pl.revenue.map((x) => x.amount)), cow = sum(d.pl.costOfWork.map((x) => x.amount)), opx = sum(d.pl.operating.map((x) => x.amount));
 
+  /** One Excel workbook: Receivable, Payable, Invoices, Payments, Receipts (one sheet each). */
+  const downloadAll = () => {
+    const day = (v: string) => (v ? formatDate(v, locale) : "");
+    exportXlsx("finance", [
+      { name: t.finance.tabAr, head: [t.common.client, t.common.project, t.finance.current, t.finance.d30, t.finance.d60, t.finance.d90, t.common.total],
+        rows: arRows.map((r) => [r.client, r.project, r.current, r.d30, r.d60, r.d90, r.total]) },
+      { name: t.finance.tabAp, head: [t.finance.supplier, t.finance.current, t.finance.d30, t.finance.d60, t.finance.d90, t.common.total, t.finance.dueDate],
+        rows: apRows.map((r) => [r.supplier, r.current, r.d30, r.d60, r.d90, r.total, day(r.dueNext)]) },
+      { name: t.finance.tabInvoices, head: [t.finance.invoiceNo, t.common.client, t.common.project, t.finance.invoiceType, t.finance.dueDate, t.common.amount, t.finance.outstanding, t.common.status],
+        rows: invRows.map((r) => [r.no, r.client, r.project, r.type, day(r.due), r.amount, r.outstanding, invoiceStatusText(r)]) },
+      { name: t.finance.tabPayments, head: [t.common.date, t.common.reference, t.common.client, t.common.project, t.common.method, t.common.amount, t.common.status],
+        rows: d.payments.map((r) => [day(r.date), r.ref, r.client, r.project, r.method, r.amount, statusLabel(t, r.status)]) },
+      { name: t.finance.tabReceipts, head: [t.finance.receiptNo, t.common.date, t.common.client, t.common.method, t.common.reference, t.common.amount],
+        rows: d.receipts.map((r) => [r.no, day(r.date), r.client, r.method, r.payment, r.amount]) },
+    ]);
+  };
+  const invoiceStatusText = (i: { status: string; amount: number; paid: number }) =>
+    i.status === "overdue" && isPartlyPaid(i) ? `${statusLabel(t, "partially_paid")} · ${statusLabel(t, "overdue")}` : statusLabel(t, i.status);
+
   return (
     <div>
-      <PageHeader title={t.finance.title} subtitle={t.finance.subtitle} actions={<DemoBadge />} />
+      <PageHeader title={t.finance.title} subtitle={t.finance.subtitle} actions={<Button size="sm" variant="secondary" onClick={downloadAll}><Download className="h-4 w-4" /> {t.finance.downloadAll}</Button>} />
       <Tabs value={tab} onChange={setTab} tabs={[
         { key: "income", label: t.finance.tabIncome }, { key: "cash", label: t.finance.tabCash }, { key: "ar", label: t.finance.tabAr },
         { key: "ap", label: t.finance.tabAp }, { key: "invoices", label: t.finance.tabInvoices }, { key: "payments", label: t.finance.tabPayments },
@@ -119,15 +141,21 @@ export function FinancePage() {
       {tab === "invoices" && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {(["pending", "partially_paid", "overdue", "paid"] as const).map((s) => (
-              <StatCard key={s} label={statusLabel(t, s)} value={invRows.filter((i) => i.status === s).length}
-                hint={money(sum(invRows.filter((i) => i.status === s).map((i) => (s === "paid" ? i.amount : i.outstanding))))}
-                tone={s === "overdue" ? "red" : s === "paid" ? "green" : s === "pending" ? "amber" : "blue"} demo />
-            ))}
+            {(["pending", "partially_paid", "overdue", "paid"] as const).map((s) => {
+              // An invoice that is partly paid AND overdue counts in both cards.
+              const list = invRows.filter((i) => (s === "partially_paid" ? isPartlyPaid(i) : i.status === s));
+              const overdueToo = s === "partially_paid" ? list.filter((i) => i.status === "overdue").length : 0;
+              return (
+                <StatCard key={s} label={statusLabel(t, s)} value={list.length}
+                  hint={<>{money(sum(list.map((i) => (s === "paid" ? i.amount : i.outstanding))))}{overdueToo > 0 && <span> · {fmt(t.finance.ofWhichOverdue, { n: overdueToo })}</span>}</>}
+                  tone={s === "overdue" ? "red" : s === "paid" ? "green" : s === "pending" ? "amber" : "blue"} demo />
+              );
+            })}
           </div>
           <DataTable rows={invRows} rowKey={(r) => r.id} exportName="invoices"
             filters={[
-              { key: "status", label: t.common.status, options: ["draft", "pending", "partially_paid", "paid", "overdue", "cancelled"].map((s) => ({ value: s, label: statusLabel(t, s) })) },
+              { key: "status", label: t.common.status, options: ["draft", "pending", "partially_paid", "paid", "overdue", "cancelled"].map((s) => ({ value: s, label: statusLabel(t, s) })),
+                match: (r, v) => (v === "partially_paid" ? isPartlyPaid(r) : r.status === v) },
               { key: "type", label: t.finance.invoiceType, options: ["deposit", "milestone", "extra"].map((s) => ({ value: s, label: s })) },
             ]}
             columns={[
@@ -137,7 +165,10 @@ export function FinancePage() {
               { key: "due", label: t.finance.dueDate, kind: "date" },
               { key: "amount", label: t.common.amount, kind: "money" },
               { key: "outstanding", label: t.finance.outstanding, kind: "money" },
-              { key: "status", label: t.common.status, kind: "status" },
+              { key: "status", label: t.common.status, kind: "status", value: invoiceStatusText,
+                render: (r) => r.status === "overdue" && isPartlyPaid(r)
+                  ? <span className="inline-flex flex-wrap gap-1"><StatusBadge value="partially_paid" /><StatusBadge value="overdue" /></span>
+                  : <StatusBadge value={r.status} /> },
             ]} />
         </div>
       )}

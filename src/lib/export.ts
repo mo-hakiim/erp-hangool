@@ -1,6 +1,8 @@
+import { buildXlsx, type Sheet } from "./xlsx";
+
 // Export helpers: CSV opens in Excel; "PDF" opens a print-ready page (Save as PDF in the print dialog).
 
-function download(name: string, content: string, type: string) {
+function download(name: string, content: BlobPart, type: string) {
   const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -10,6 +12,11 @@ function download(name: string, content: string, type: string) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function exportXlsx(name: string, sheets: Sheet[]) {
+  const bytes = buildXlsx(sheets);
+  download(`${name}-${stamp()}.xlsx`, bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 }
 
 const stamp = () => new Date().toISOString().slice(0, 10);
@@ -28,11 +35,12 @@ function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-export function exportPdf(title: string, head: string[], rows: string[][], subtitle = "") {
+/** `minWidths` maps a column index to a CSS min-width (e.g. { 0: "110px" }) so ids / numbers never wrap. */
+export function exportPdf(title: string, head: string[], rows: string[][], subtitle = "", minWidths: Record<number, string> = {}) {
   const w = window.open("", "_blank", "noopener=no,width=900,height=700");
   if (!w) return;
-  const table = `<table><thead><tr>${head.map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead><tbody>${rows
-    .map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c ?? "")}</td>`).join("")}</tr>`)
+  const table = `<table><thead><tr>${head.map((h, i) => `<th${minWidths[i] ? ` style="min-width:${minWidths[i]};white-space:nowrap"` : ""}>${escapeHtml(h)}</th>`).join("")}</tr></thead><tbody>${rows
+    .map((r) => `<tr>${r.map((c, i) => `<td${minWidths[i] ? ` style="white-space:nowrap"` : ""}>${escapeHtml(c == null || String(c).trim() === "" ? "—" : String(c))}</td>`).join("")}</tr>`)
     .join("")}</tbody></table>`;
   // Brand colors come from the theme variables in src/index.css.
   const css = getComputedStyle(document.documentElement);

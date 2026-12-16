@@ -2,8 +2,8 @@
 // leave, payroll runs with payslips, salary advances; plus Finance's payroll page (/finance/payroll).
 // HR and the owner edit; the general manager reads employees (no salaries), attendance and leave, and
 // decides leave for his own team. The database enforces all of it.
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { NavLink } from "react-router-dom";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Link, NavLink, useSearchParams } from "react-router-dom";
 import {
   Banknote, CalendarClock, CalendarOff, Check, ClipboardCheck, FileText, Pencil, Plus, Printer, RefreshCw, Send, Trash2, Upload, Users, Wallet, X,
 } from "lucide-react";
@@ -18,7 +18,7 @@ import { DataTable, type Column } from "@/components/DataTable";
 import { must, useLoad } from "@/owner/useQuery";
 import { openSigned, uploadDocument } from "@/owner/projectAdmin";
 import {
-  daysBetween, hrRights, loadAdvances, loadAttendance, loadBalances, loadEmployees, loadLeave, loadLeaveSteps, loadRunLines, loadRuns,
+  daysBetween, hrRights, isManagerial, loadAdvances, loadAttendance, loadBalances, loadEmployees, loadLeave, loadLeaveSteps, loadRunLines, loadRuns,
   monthEndOf, monthLabel, monthStartOf, myEmployeeId, printPayslip, rpc, today,
   type AttendanceStatus, type ContractType, type Employee, type Leave, type PayLine, type Run,
 } from "./hr";
@@ -118,36 +118,38 @@ export function HrDashboard() {
       {!stats ? (!error && <Spinner />) : (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <StatCard label={t.hrPortal.headcount} value={stats.active.length} icon={<Users className="h-4 w-4" />} />
-            <StatCard label={t.hrPortal.onLeaveToday} value={stats.onLeave.length} icon={<CalendarOff className="h-4 w-4" />} tone="blue" />
-            <StatCard label={t.hrPortal.pendingLeave} value={stats.pending} icon={<ClipboardCheck className="h-4 w-4" />} tone={stats.pending ? "amber" : "green"} />
-            <StatCard label={t.hrPortal.contractsEnding} value={stats.ending.length} icon={<CalendarClock className="h-4 w-4" />} tone={stats.ending.length ? "red" : "green"} />
+            <StatCard to="/hr/employees" label={t.hrPortal.headcount} value={stats.active.length} icon={<Users className="h-4 w-4" />} />
+            <StatCard to="/hr/leave" label={t.hrPortal.onLeaveToday} value={stats.onLeave.length} icon={<CalendarOff className="h-4 w-4" />} tone="blue" />
+            <StatCard to="/hr/leave?status=pending" label={t.hrPortal.pendingLeave} value={stats.pending} icon={<ClipboardCheck className="h-4 w-4" />} tone={stats.pending ? "amber" : "green"} />
+            <StatCard to="/hr/employees" label={t.hrPortal.contractsEnding} value={stats.ending.length} icon={<CalendarClock className="h-4 w-4" />} tone={stats.ending.length ? "red" : "green"} />
             {rights.payroll && (
-              <StatCard label={t.hrPortal.payrollThisMonth} value={stats.run ? money(stats.run.total_net) : "—"} icon={<Wallet className="h-4 w-4" />}
+              <StatCard to="/hr/payroll" label={t.hrPortal.payrollThisMonth} value={stats.run ? money(stats.run.total_net) : "—"} icon={<Wallet className="h-4 w-4" />}
                 tone="slate" hint={stats.run ? <StatusBadge value={stats.run.status} /> : t.hrPortal.noPayrollYet} />
             )}
           </div>
           <Section title={t.hrPortal.attendanceToday}>
             <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
               {ATT.map((s) => (
-                <div key={s} className="rounded-lg bg-neutral-50 px-3 py-2">
+                <Link key={s} to="/hr/attendance" className="rounded-lg bg-neutral-50 px-3 py-2 transition-colors hover:bg-primary-soft/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                   <p className="text-neutral-500">{t.hrPortal.attendanceStatus[s]}</p>
                   <p className="font-display text-xl font-bold tabular-nums">{stats.counts[s]}</p>
-                </div>
+                </Link>
               ))}
-              <div className="rounded-lg bg-neutral-50 px-3 py-2">
+              <Link to="/hr/attendance" className="rounded-lg bg-neutral-50 px-3 py-2 transition-colors hover:bg-primary-soft/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                 <p className="text-neutral-500">{t.hrPortal.notMarked}</p>
                 <p className="font-display text-xl font-bold tabular-nums">{stats.notMarked}</p>
-              </div>
+              </Link>
             </div>
           </Section>
           <div className="grid gap-4 lg:grid-cols-2">
             <Section title={t.hrPortal.onLeaveToday} flush>
               <ul className="divide-y divide-neutral-100">
                 {stats.onLeave.map((l) => (
-                  <li key={l.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-                    <span className="font-medium text-neutral-900">{stats.names[l.employee_id] ?? l.employee?.full_name ?? "—"}</span>
-                    <span className="text-neutral-500">{leaveTypeLabel(t, l.leave_type)} · {formatDate(l.start_date, locale)} – {formatDate(l.end_date, locale)}</span>
+                  <li key={l.id}>
+                    <Link to="/hr/leave" className="flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-primary-soft/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                      <span className="font-medium text-neutral-900">{stats.names[l.employee_id] ?? l.employee?.full_name ?? "—"}</span>
+                      <span className="text-neutral-500">{leaveTypeLabel(t, l.leave_type)} · {formatDate(l.start_date, locale)} – {formatDate(l.end_date, locale)}</span>
+                    </Link>
                   </li>
                 ))}
                 {stats.onLeave.length === 0 && <li className="px-4 py-6 text-center text-sm text-neutral-500">{t.hrPortal.nobodyOnLeave}</li>}
@@ -156,9 +158,11 @@ export function HrDashboard() {
             <Section title={t.hrPortal.contractsEnding} flush>
               <ul className="divide-y divide-neutral-100">
                 {stats.ending.map((e) => (
-                  <li key={e.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-                    <span><span className="font-medium text-neutral-900">{e.full_name}</span> <span className="text-neutral-500">· {e.job_title}</span></span>
-                    <Badge tone="red">{formatDate(e.contract_end, locale)}</Badge>
+                  <li key={e.id}>
+                    <Link to={`/hr/employees?emp=${e.id}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-primary-soft/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                      <span><span className="font-medium text-neutral-900">{e.full_name}</span> <span className="text-neutral-500">· {e.job_title}</span></span>
+                      <Badge tone="red">{formatDate(e.contract_end, locale)}</Badge>
+                    </Link>
                   </li>
                 ))}
                 {stats.ending.length === 0 && <li className="px-4 py-6 text-center text-sm text-neutral-500">{t.hrPortal.noContractsEnding}</li>}
@@ -178,11 +182,22 @@ export function EmployeesPage() {
   const rights = hrRights(useAuth());
   const [editing, setEditing] = useState<Employee | "new" | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
+  const [params, setParams] = useSearchParams();
+  const focusId = params.get("emp");
   const { data, error, loading, reload } = useLoad(loadEmployees);
+
+  // Arriving from the dashboard ("contract ending"): open that employee (HR / owner) or highlight the row (read-only).
+  useEffect(() => {
+    if (!focusId || !data) return;
+    const e = data.find((x) => x.id === focusId);
+    if (e && rights.manage) setEditing(e);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusId, data]);
+  const closeModal = () => { setEditing(null); if (focusId) setParams({}, { replace: true }); };
 
   const columns: Column<Employee>[] = [
     { key: "full_name", label: t.hrPortal.fullName, primary: true },
-    { key: "employee_no", label: t.hrPortal.employeeNo, hideOnMobile: true },
+    { key: "employee_no", label: t.hrPortal.employeeNo, hideOnMobile: true, pdfMinWidth: "95px" },
     { key: "job_title", label: t.hrPortal.jobTitle },
     { key: "department", label: t.hrPortal.department, hideOnMobile: true },
     { key: "phone", label: t.common.phone, hideOnMobile: true },
@@ -205,13 +220,13 @@ export function EmployeesPage() {
       <MsgBox msg={msg} />
       {error && <div className="mb-4"><Alert tone="error">{fmt(t.common.loadError, { msg: error })}</Alert></div>}
       {loading && !data ? <Spinner /> : (
-        <DataTable rows={data ?? []} rowKey={(e) => e.id} columns={columns} exportName="employees"
+        <DataTable rows={data ?? []} rowKey={(e) => e.id} columns={columns} exportName="employees" selectedKey={focusId}
           onRowClick={rights.manage ? (e) => setEditing(e) : undefined}
           filters={[{ key: "status", label: t.common.status, options: ["active", "on_leave", "left"].map((v) => ({ value: v, label: t.status[v as keyof typeof t.status] })) }]} />
       )}
       {editing && (
-        <EmployeeModal employee={editing === "new" ? null : editing} employees={data ?? []} onClose={() => setEditing(null)}
-          onSaved={async (stay) => { setMsg({ tone: "success", text: t.hrPortal.saved }); await reload(); if (!stay) setEditing(null); }} />
+        <EmployeeModal employee={editing === "new" ? null : editing} employees={data ?? []} onClose={closeModal}
+          onSaved={async (stay) => { setMsg({ tone: "success", text: t.hrPortal.saved }); await reload(); if (!stay) closeModal(); }} />
       )}
     </div>
   );
@@ -231,17 +246,35 @@ function EmployeeModal({ employee, employees, onClose, onSaved }: {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  // Contract rules: permanent = no end date (cleared and locked); fixed term = end date required; casual = optional.
+  const setContractType = (e: { target: { value: string } }) => {
+    const v = e.target.value as ContractType;
+    setF((x) => ({ ...x, contract_type: v, contract_end: v === "permanent" ? "" : x.contract_end }));
+  };
+  // Shown when the saved record is inconsistent (permanent but with an end date); saving clears it.
+  const permanentWithEnd = f.contract_type === "permanent" && f.contract_end !== "";
+  // Linked sign-in account: ask before replacing or removing an existing link.
+  const setLogin = (e: { target: { value: string } }) => {
+    const next = e.target.value;
+    if (employee?.user_id && next !== employee.user_id) {
+      const nameOf = (id: string) => { const l = logins?.find((x) => x.id === id); return l ? `${l.full_name} (${l.email})` : "—"; };
+      const msg = next ? fmt(t.hrPortal.changeLoginConfirm, { from: nameOf(employee.user_id), to: nameOf(next) }) : fmt(t.hrPortal.removeLoginConfirm, { from: nameOf(employee.user_id) });
+      if (!window.confirm(msg)) return;
+    }
+    setF((x) => ({ ...x, user_id: next }));
+  };
   const { data: logins } = useLoad(async () =>
     must(await supabase.from("profiles").select("id, full_name, email").eq("is_active", true).order("full_name")) as Array<{ id: string; full_name: string; email: string }>);
   const linked = new Set(employees.filter((e) => e.id !== employee?.id && e.user_id).map((e) => e.user_id));
 
   async function save(e: FormEvent) {
     e.preventDefault();
+    if (f.contract_type === "fixed_term" && !f.contract_end) return setErr(t.hrPortal.endDateRequired);
     setBusy(true);
     setErr(null);
     const row = {
       full_name: f.full_name.trim(), job_title: f.job_title.trim(), department: f.department.trim() || null, phone: f.phone.trim() || null,
-      hire_date: f.hire_date, contract_type: f.contract_type, contract_end: f.contract_end || null, base_salary: Number(f.base_salary || 0),
+      hire_date: f.hire_date, contract_type: f.contract_type, contract_end: f.contract_type === "permanent" ? null : f.contract_end || null, base_salary: Number(f.base_salary || 0),
       allowances: Number(f.allowances || 0), annual_leave_days: Number(f.annual_leave_days || 0), manager_id: f.manager_id || null,
       user_id: f.user_id || null, status: f.status,
     };
@@ -249,7 +282,7 @@ function EmployeeModal({ employee, employees, onClose, onSaved }: {
       ? await supabase.from("employees").update(row).eq("id", employee.id)
       : await supabase.from("employees").insert(row);
     setBusy(false);
-    if (res.error) return setErr(res.error.message);
+    if (res.error) return setErr(res.error.code === "23505" && /user_id/.test(res.error.message) ? t.hrPortal.loginTaken : res.error.message);
     await onSaved(false);
   }
 
@@ -258,6 +291,7 @@ function EmployeeModal({ employee, employees, onClose, onSaved }: {
       footer={<><Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button><Button type="submit" form="emp-form" loading={busy}>{t.app.save}</Button></>}>
       <form id="emp-form" onSubmit={save} className="grid gap-3 sm:grid-cols-2">
         {err && <div className="sm:col-span-2"><Alert tone="error">{err}</Alert></div>}
+        {permanentWithEnd && <div className="sm:col-span-2"><Alert tone="warning">{t.hrPortal.permanentHasEnd}</Alert></div>}
         <Field label={t.hrPortal.fullName} htmlFor="e-name"><Input id="e-name" required value={f.full_name} onChange={set("full_name")} /></Field>
         <Field label={t.hrPortal.jobTitle} htmlFor="e-job"><Input id="e-job" required value={f.job_title} onChange={set("job_title")} /></Field>
         <Field label={t.hrPortal.department} htmlFor="e-dep"><Input id="e-dep" value={f.department} onChange={set("department")} /></Field>
@@ -269,23 +303,27 @@ function EmployeeModal({ employee, employees, onClose, onSaved }: {
           </Select>
         </Field>
         <Field label={t.hrPortal.contractType} htmlFor="e-ct">
-          <Select id="e-ct" value={f.contract_type} onChange={set("contract_type")}>
+          <Select id="e-ct" value={f.contract_type} onChange={setContractType}>
             {(["permanent", "fixed_term", "casual"] as const).map((c) => <option key={c} value={c}>{contractLabel(t, c)}</option>)}
           </Select>
         </Field>
-        <Field label={t.hrPortal.contractEnd} htmlFor="e-end"><Input id="e-end" type="date" value={f.contract_end} onChange={set("contract_end")} /></Field>
+        <Field label={f.contract_type === "fixed_term" ? `${t.hrPortal.contractEnd} *` : t.hrPortal.contractEnd} htmlFor="e-end"
+          hint={f.contract_type === "permanent" ? t.hrPortal.permanentNoEnd : undefined}>
+          <Input id="e-end" type="date" required={f.contract_type === "fixed_term"} disabled={f.contract_type === "permanent"} min={f.hire_date || undefined}
+            value={f.contract_end} onChange={set("contract_end")} />
+        </Field>
         <Field label={t.hrPortal.basicSalary} htmlFor="e-sal"><Input id="e-sal" type="number" min="0" step="0.01" required inputMode="decimal" value={f.base_salary} onChange={set("base_salary")} /></Field>
         <Field label={t.hrPortal.allowances} htmlFor="e-allow"><Input id="e-allow" type="number" min="0" step="0.01" inputMode="decimal" value={f.allowances} onChange={set("allowances")} /></Field>
         <Field label={t.hrPortal.annualLeaveDays} htmlFor="e-leave"><Input id="e-leave" type="number" min="0" step="0.5" inputMode="decimal" value={f.annual_leave_days} onChange={set("annual_leave_days")} /></Field>
         <Field label={t.hrPortal.manager} htmlFor="e-mgr">
           <Select id="e-mgr" value={f.manager_id} onChange={set("manager_id")}>
             <option value="">{t.hrPortal.noManager}</option>
-            {employees.filter((x) => x.id !== employee?.id && x.status !== "left").map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
+            {employees.filter((x) => x.id !== employee?.id && ((x.status !== "left" && isManagerial(x)) || x.id === f.manager_id)).map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
           </Select>
         </Field>
         <div className="sm:col-span-2">
           <Field label={t.hrPortal.login} htmlFor="e-login" hint={t.hrPortal.loginHint}>
-            <Select id="e-login" value={f.user_id} onChange={set("user_id")}>
+            <Select id="e-login" value={f.user_id} onChange={setLogin}>
               <option value="">{t.hrPortal.noLogin}</option>
               {(logins ?? []).filter((l) => !linked.has(l.id)).map((l) => <option key={l.id} value={l.id}>{l.full_name} · {l.email}</option>)}
             </Select>
@@ -475,6 +513,7 @@ export function LeavePage() {
   const auth = useAuth();
   const rights = hrRights(auth);
   const [tab, setTab] = useState<"requests" | "balances">("requests");
+  const statusParam = useSearchParams()[0].get("status"); // dashboard card "waiting for decision" links here with ?status=pending
   const [msg, setMsg] = useState<Msg>(null);
   const [rejecting, setRejecting] = useState<{ step: string; leave: Leave } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -515,7 +554,7 @@ export function LeavePage() {
         ]} />
       </div>
       {loading && !data ? <Spinner /> : tab === "requests" ? (
-        <DataTable rows={data?.leave ?? []} rowKey={(l) => l.id} exportName="leave-requests"
+        <DataTable rows={data?.leave ?? []} rowKey={(l) => l.id} exportName="leave-requests" initialFilters={statusParam ? { status: statusParam } : undefined}
           filters={[{ key: "status", label: t.common.status, options: ["pending", "approved", "rejected", "cancelled"].map((v) => ({ value: v, label: t.status[v as keyof typeof t.status] })) }]}
           columns={[
             { key: "employee", label: t.hrPortal.employee, primary: true, value: (l) => names[l.employee_id] ?? l.employee?.full_name ?? "—" },
@@ -524,12 +563,12 @@ export function LeavePage() {
             { key: "days", label: t.hrPortal.days, align: "right", value: (l) => daysBetween(l.start_date, l.end_date) },
             { key: "reason", label: t.hrPortal.reason, hideOnMobile: true },
             { key: "status", label: t.common.status, kind: "status" },
-            { key: "actions", label: t.common.actions, value: () => "", render: (l) => {
+            { key: "actions", label: t.common.actions, actions: true, value: () => "", render: (l) => {
               const step = data?.steps[l.id];
               if (l.status !== "pending" || !step) return null;
               if (!mayDecide(l)) return <span className="text-xs text-neutral-400">{t.hrPortal.notYours}</span>;
               return (
-                <div className="flex gap-1">
+                <div className="flex flex-wrap gap-1.5">
                   <Button size="sm" loading={busy === step} onClick={() => void decide(step, true)}><Check className="h-4 w-4" /> {t.hrPortal.approve}</Button>
                   <Button size="sm" variant="secondary" onClick={() => setRejecting({ step, leave: l })}><X className="h-4 w-4" /> {t.hrPortal.reject}</Button>
                 </div>

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Download, FileText, Search, SearchX } from "lucide-react";
 import { fmt, useI18n } from "@/i18n";
 import { cn, formatDate } from "@/lib/format";
@@ -18,6 +18,10 @@ export type Column<T> = {
   align?: "left" | "right";
   hideOnMobile?: boolean;
   primary?: boolean; // shown as the card title on phones
+  /** Button / link column: shown on screen, left out of the PDF. (Columns labelled "Actions" are detected automatically.) */
+  actions?: boolean;
+  /** Minimum width of this column in the PDF (CSS, e.g. "110px"), for ids / numbers that must not wrap. */
+  pdfMinWidth?: string;
 };
 export type Filter<T> = { key: string; label: string; options: Array<{ value: string; label: string }>; match?: (row: T, value: string) => boolean };
 
@@ -25,6 +29,8 @@ type Props<T> = {
   rows: T[];
   columns: Column<T>[];
   filters?: Filter<T>[];
+  /** Filters that start selected, e.g. { status: "pending" }. */
+  initialFilters?: Record<string, string>;
   searchable?: boolean;
   searchPlaceholder?: string;
   pageSize?: number;
@@ -39,13 +45,13 @@ type Props<T> = {
 };
 
 export function DataTable<T>({
-  rows, columns, filters = [], searchable = true, searchPlaceholder, pageSize = 10, onRowClick, selectedKey, rowKey,
+  rows, columns, filters = [], initialFilters, searchable = true, searchPlaceholder, pageSize = 10, onRowClick, selectedKey, rowKey,
   exportName, emptyTitle, emptyBody, toolbar, compact,
 }: Props<T>) {
   const { t, locale } = useI18n();
   const { money } = useCompany();
   const [q, setQ] = useState("");
-  const [active, setActive] = useState<Record<string, string>>({});
+  const [active, setActive] = useState<Record<string, string>>(initialFilters ?? {});
   const [page, setPage] = useState(0);
 
   const raw = (row: T, c: Column<T>) => (c.value ? c.value(row) : (row as Record<string, unknown>)[c.key] as string | number | null | undefined);
@@ -93,11 +99,25 @@ export function DataTable<T>({
   const anyFilter = q || Object.values(active).some(Boolean);
   const primary = columns.find((c) => c.primary) ?? columns[0]!;
 
+  const isActions = (c: Column<T>) => !!c.actions || c.label === t.common.actions;
+
+  // Selecting a row from outside (e.g. a link from the dashboard) jumps to the page that holds it.
+  useEffect(() => {
+    if (!selectedKey) return;
+    const at = filtered.findIndex((r) => rowKey(r) === selectedKey);
+    if (at >= 0) setPage(Math.floor(at / pageSize));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedKey]);
+
   const doExport = (kind: "csv" | "pdf") => {
     const head = columns.map((c) => c.label);
     const body = filtered.map((r) => columns.map((c) => (c.kind === "money" ? String(raw(r, c) ?? "") : plain(r, c))));
-    if (kind === "csv") exportCsv(exportName ?? "export", head, body);
-    else exportPdf(exportName ?? "export", head, body);
+    if (kind === "csv") { exportCsv(exportName ?? "export", head, body); return; }
+    // The PDF is a printed report: no button columns, and empty cells show "—".
+    const keep = columns.map((c, i) => ({ c, i })).filter(({ c }) => !isActions(c));
+    const minWidths: Record<number, string> = {};
+    keep.forEach(({ c }, n) => { if (c.pdfMinWidth) minWidths[n] = c.pdfMinWidth; });
+    exportPdf(exportName ?? "export", keep.map(({ i }) => head[i]!), body.map((r) => keep.map(({ i }) => r[i]!)), "", minWidths);
   };
 
   return (
@@ -180,9 +200,10 @@ export function DataTable<T>({
                     <div className="mb-2 font-medium text-neutral-900">{display(row, primary)}</div>
                     <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm">
                       {columns.filter((c) => c !== primary && !c.hideOnMobile).map((c) => (
-                        <div key={c.key} className="min-w-0">
+                        <div key={c.key} className={cn("min-w-0", isActions(c) && "col-span-2")}>
                           <dt className="text-[11px] uppercase tracking-wide text-neutral-500">{c.label}</dt>
-                          <dd className="truncate text-neutral-800">{display(row, c)}</dd>
+                          {/* Buttons wrap onto the next line instead of being cut off */}
+                          <dd className={cn("text-neutral-800", isActions(c) ? "mt-1" : "truncate")}>{display(row, c)}</dd>
                         </div>
                       ))}
                     </dl>

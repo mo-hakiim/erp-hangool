@@ -53,6 +53,9 @@ export const monthEndOf = (iso: string) => {
 };
 export const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1;
 
+/** Who can be somebody's manager: job titles that name a managing role. */
+export const isManagerial = (e: Pick<Employee, "job_title">) => /manager|supervisor|director|head of|\bhead\b|\blead\b|chief|owner|foreman/i.test(e.job_title ?? "");
+
 export async function loadEmployees(): Promise<Employee[]> {
   const rows = must(await supabase.from("hr_employee_list").select("*").order("full_name")) as Employee[];
   return rows.map((e) => ({

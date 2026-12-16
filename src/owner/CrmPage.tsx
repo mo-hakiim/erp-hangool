@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { MessageSquare, Phone, Mail, MapPin } from "lucide-react";
 import { fmt, useI18n } from "@/i18n";
 import { formatDate, timeAgo } from "@/lib/format";
@@ -51,8 +52,8 @@ function Clients() {
                 <DemoBadge />
               </div>
               <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-neutral-600">
-                <span className="inline-flex items-center gap-1"><Phone className="h-3.5 w-3.5" />{c.phone}</span>
-                <span className="inline-flex items-center gap-1"><Mail className="h-3.5 w-3.5" />{c.email}</span>
+                <a href={`tel:${c.phone.replace(/[^\d+]/g, "")}`} className="inline-flex min-h-[32px] items-center gap-1 font-medium text-primary hover:underline"><Phone className="h-3.5 w-3.5" />{c.phone}</a>
+                <a href={`mailto:${c.email}`} className="inline-flex min-h-[32px] items-center gap-1 font-medium text-primary hover:underline"><Mail className="h-3.5 w-3.5" />{c.email}</a>
                 <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{c.address}</span>
               </div>
             </Card>
@@ -80,7 +81,7 @@ function Clients() {
               <Section title={t.crm.complaints}>
                 {c.complaints.length === 0 ? <p className="text-sm text-neutral-500">{t.crm.noComplaints}</p> : (
                   <ul className="space-y-2 text-sm">{c.complaints.map((k, i) => (
-                    <li key={i} className="flex justify-between gap-2"><span>{k.subject}<br /><span className="text-xs text-neutral-500">{timeAgo(k.date, t)}</span></span><StatusBadge value={k.status} /></li>
+                    <li key={i} className="flex justify-between gap-2"><span>{k.subject}<br /><span className="text-xs text-neutral-500">{timeAgo(k.date, t)}</span></span><Link to={`/owner/requests?id=${k.id}`} title={t.crm.openRequest} className="shrink-0 self-start rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><StatusBadge value={k.status} /></Link></li>
                   ))}</ul>
                 )}
               </Section>
@@ -113,7 +114,7 @@ function Pipeline() {
         <StatCard label={t.marketing.leads} value={d.leads.length} demo />
         <StatCard label={statusLabel(t, "signed")} value={won} tone="green" />
         <StatCard label={statusLabel(t, "lost")} value={d.leads.filter((l) => l.status === "lost").length} tone="red" />
-        <StatCard label={t.marketing.conversion} value={`${closed ? Math.round((won / closed) * 100) : 0}%`} tone="amber" />
+        <StatCard label={t.marketing.conversion} value={`${closed ? Math.round((won / closed) * 100) : 0}%`} tone="amber" hint={t.crm.ofClosedLeads} />
       </div>
       <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0 lg:grid lg:grid-cols-5 lg:overflow-visible">
         {PIPELINE.map((stage) => {

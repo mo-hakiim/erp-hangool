@@ -11,7 +11,7 @@ import { LiveBadge, Modal, Section, Select, StatCard, StatusBadge, statusLabel }
 import { DataTable, type Column } from "@/components/DataTable";
 import { useLoad } from "@/owner/useQuery";
 import {
-  UNITS, isLow, loadItems, loadMovements, loadProjects, materialsByProject, projectLabel, supplyRights,
+  UNITS, addCategory, isLow, loadCategories, loadItems, loadMovements, loadProjects, materialsByProject, projectLabel, supplyRights,
   type Item, type Movement, type ProjectMaterials,
 } from "./supply";
 import { RequestModal, SupplyTabs, unitLabel, type Line } from "./supplyUi";
@@ -159,8 +159,12 @@ export function ItemsPage() {
   );
 }
 
+const NEW_CATEGORY = "__new__";
+
 function ItemModal({ item, onClose, onSaved }: { item: Item | null; onClose: () => void; onSaved: () => void }) {
   const { t } = useI18n();
+  const cats = useLoad(async () => loadCategories(await loadItems()));
+  const [newCat, setNewCat] = useState("");
   const [f, setF] = useState({
     name: item?.name ?? "", sku: item?.sku ?? "", category: item?.category ?? "", unit: item?.unit ?? "bag", location: item?.location ?? "",
     reorder_level: item?.reorder_level == null ? "" : String(item.reorder_level), unit_cost: item ? String(item.unit_cost) : "",
@@ -173,8 +177,13 @@ function ItemModal({ item, onClose, onSaved }: { item: Item | null; onClose: () 
     e.preventDefault();
     setBusy(true);
     setError(null);
+    const category = f.category === NEW_CATEGORY ? newCat.trim() : f.category.trim();
+    if (f.category === NEW_CATEGORY && !category) { setBusy(false); setError(t.supply.categoryRequired); return; }
+    if (f.category === NEW_CATEGORY) {
+      try { await addCategory(category); } catch (err) { setBusy(false); setError((err as Error).message); return; }
+    }
     const row: Record<string, unknown> = {
-      name: f.name.trim(), category: f.category.trim() || null, unit: f.unit, location: f.location.trim() || null,
+      name: f.name.trim(), category: category || null, unit: f.unit, location: f.location.trim() || null,
       reorder_level: f.reorder_level === "" ? null : Number(f.reorder_level),
     };
     if (f.sku.trim()) row.sku = f.sku.trim();
@@ -198,7 +207,18 @@ function ItemModal({ item, onClose, onSaved }: { item: Item | null; onClose: () 
           </Select>
         </Field>
         <Field label={t.supply.minLevel} htmlFor="it-min" hint={t.supply.minLevelHint}><Input id="it-min" type="number" min="0" step="any" inputMode="decimal" value={f.reorder_level} onChange={set("reorder_level")} /></Field>
-        <Field label={`${t.common.category} (${t.common.optional})`} htmlFor="it-cat"><Input id="it-cat" maxLength={60} placeholder={t.supply.categoryPlaceholder} value={f.category} onChange={set("category")} /></Field>
+        <Field label={`${t.common.category} (${t.common.optional})`} htmlFor="it-cat">
+          <Select id="it-cat" value={f.category} onChange={set("category")}>
+            <option value="">{t.supply.noCategory}</option>
+            {[...new Set([...(cats.data ?? []), ...(f.category && f.category !== NEW_CATEGORY ? [f.category] : [])])].map((c) => <option key={c} value={c}>{c}</option>)}
+            <option value={NEW_CATEGORY}>{t.supply.newCategory}</option>
+          </Select>
+        </Field>
+        {f.category === NEW_CATEGORY && (
+          <Field label={t.supply.newCategoryName} htmlFor="it-newcat">
+            <Input id="it-newcat" autoFocus required maxLength={60} placeholder={t.supply.categoryPlaceholder} value={newCat} onChange={(e) => setNewCat(e.target.value)} />
+          </Field>
+        )}
         <Field label={`${t.common.location} (${t.common.optional})`} htmlFor="it-loc"><Input id="it-loc" maxLength={60} value={f.location} onChange={set("location")} /></Field>
         <Field label={`${t.supply.sku} (${t.common.optional})`} htmlFor="it-sku" hint={item ? undefined : t.supply.skuHint}><Input id="it-sku" maxLength={40} value={f.sku} onChange={set("sku")} /></Field>
         {!item && <Field label={t.supply.startCost} htmlFor="it-cost" hint={t.supply.startCostHint}><Input id="it-cost" type="number" min="0" step="0.01" inputMode="decimal" value={f.unit_cost} onChange={set("unit_cost")} /></Field>}
@@ -259,19 +279,28 @@ function MovementModal({ kind, onClose, onSaved }: { kind: Kind; onClose: () => 
   const item = lists.data?.items.find((i) => i.id === f.item);
   const value = item ? Number(f.qty || 0) * item.unit_cost : 0;
   const needsApproval = kind === "adjust" && !auth.hasRole("owner") && value > settings.stockAdjustLimit;
+  const removing = kind === "out" || (kind === "adjust" && f.sign === "-1");
+  const onHand = item?.qty_on_hand ?? 0;
+  const tooMuch = !!item && removing && Number(f.qty) > onHand;
+  const stockMsg = (qty: number, unit: string) => fmt(t.supply.notEnoughStock, { qty: qty.toLocaleString(), unit: unitLabel(t, unit) });
   const title = { out: t.supply.outToSite, in: t.supply.stockIn, transfer: t.supply.transfer, adjust: t.supply.adjustment }[kind];
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    if (tooMuch && item) { setBusy(false); setError(stockMsg(item.qty_on_hand, item.unit)); return; } // never reaches the database
     const qty = Number(f.qty) * (kind === "adjust" ? Number(f.sign) : 1);
     const { data: id, error: err } = await supabase.rpc("record_stock_movement", {
       p_item: f.item, p_direction: kind, p_quantity: qty, p_project: f.project || null,
       p_from_project: kind === "transfer" ? f.from || null : null, p_note: f.note,
     });
     setBusy(false);
-    if (err) { setError(err.message); return; }
+    if (err) {
+      // Friendly text instead of the raw database message.
+      setError(/not enough stock|qty_on_hand|check constraint|violates/i.test(err.message) && item ? stockMsg(item.qty_on_hand, item.unit) : err.message);
+      return;
+    }
     const st = await supabase.from("stock_movements").select("status").eq("id", id as string).maybeSingle();
     onSaved((st.data as { status: string } | null)?.status === "pending" ? t.supply.adjustWaiting : t.supply.movementSaved);
   }
@@ -287,7 +316,7 @@ function MovementModal({ kind, onClose, onSaved }: { kind: Kind; onClose: () => 
 
   return (
     <Modal open onClose={onClose} title={title}
-      footer={<><Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button><Button type="submit" form="mv-form" loading={busy}>{t.app.save}</Button></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button><Button type="submit" form="mv-form" loading={busy} disabled={tooMuch}>{t.app.save}</Button></>}>
       <form id="mv-form" onSubmit={submit} className="grid gap-4">
         {error && <Alert tone="error">{error}</Alert>}
         <p className="text-sm text-neutral-600">{{ out: t.supply.outHint, in: t.supply.inHint, transfer: t.supply.transferHint, adjust: t.supply.adjustHint }[kind]}</p>
@@ -318,6 +347,7 @@ function MovementModal({ kind, onClose, onSaved }: { kind: Kind; onClose: () => 
           <Input id="mv-note" required={kind === "in" || kind === "adjust"} maxLength={160} value={f.note} onChange={set("note")}
             placeholder={kind === "adjust" ? t.supply.adjustPlaceholder : undefined} />
         </Field>
+        {tooMuch && item && <Alert tone="error">{stockMsg(item.qty_on_hand, item.unit)}</Alert>}
         {item && Number(f.qty) > 0 && <p className="text-sm text-neutral-600">{fmt(t.supply.valueLine, { value: money(value) })}</p>}
         {needsApproval && <Alert tone="warning">{fmt(t.supply.adjustAboveLimit, { amount: money(settings.stockAdjustLimit) })}</Alert>}
       </form>

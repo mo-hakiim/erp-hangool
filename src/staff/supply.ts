@@ -54,6 +54,24 @@ export async function loadItems(): Promise<Item[]> {
   return (rows as Item[]).map((r) => ({ ...r, unit_cost: num(r.unit_cost), qty_on_hand: num(r.qty_on_hand), reorder_level: r.reorder_level == null ? null : num(r.reorder_level) }));
 }
 
+/** Starter categories, always offered even before the categories table has them. */
+export const DEFAULT_CATEGORIES = ["Cement & concrete", "Steel & rebar", "Blocks & bricks", "Sand & aggregate", "Plumbing", "Paint & finishes", "Tools & equipment",
+  "Electrical", "Doors & windows", "Timber & formwork", "Roofing", "Hardware", "Fuel"] as const;
+
+/** Category list for dropdowns: the managed list + any category already on an item, A–Z, no duplicates (case-insensitive). */
+export async function loadCategories(items: Item[] = []): Promise<string[]> {
+  const res = await supabase.from("inventory_categories").select("name").order("name");
+  const names = [...DEFAULT_CATEGORIES, ...((res.data as Array<{ name: string }> | null) ?? []).map((r) => r.name), ...items.map((i) => i.category ?? "")];
+  const seen = new Map<string, string>();
+  for (const n of names) { const k = n.trim().toLowerCase(); if (k && !seen.has(k)) seen.set(k, n.trim()); }
+  return [...seen.values()].sort((a, b) => a.localeCompare(b));
+}
+
+export async function addCategory(name: string) {
+  const { error } = await supabase.from("inventory_categories").insert({ name: name.trim() });
+  if (error && error.code !== "23505") throw new Error(error.message); // 23505 = already there: fine
+}
+
 export const isLow = (i: Item) => i.reorder_level != null && i.qty_on_hand <= i.reorder_level;
 
 export async function loadSuppliers(): Promise<Supplier[]> {

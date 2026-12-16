@@ -195,7 +195,7 @@ export const crmDemo = {
       contractValue: 140_000, paid: 33_000,
       contracts: [{ no: "CON-2026-0009", value: 140_000, signed: dateOnly(-65), status: "signed" }],
       payments: [{ date: iso(-1), amount: 5_000, method: "sifalo_pay" }, { date: iso(-60), amount: 28_000, method: "edahab" }],
-      complaints: [{ subject: "Noise in the evening", status: "open", date: iso(-4) }],
+      complaints: [{ id: "cm1", subject: "Noise in the evening", status: "open", date: iso(-4) }],
       messages: [{ from: "Khadra Xuseen", body: "Please send the updated BOQ.", date: iso(-5) }],
     },
     {
@@ -204,7 +204,7 @@ export const crmDemo = {
       contractValue: 62_000, paid: 42_200,
       contracts: [{ no: "CON-2026-0003", value: 62_000, signed: dateOnly(-205), status: "signed" }],
       payments: [{ date: iso(-35), amount: 5_000, method: "cash" }, { date: iso(-110), amount: 12_400, method: "bank" }],
-      complaints: [{ subject: "Delay on roof", status: "in_progress", date: iso(-12) }],
+      complaints: [{ id: "cm2", subject: "Delay on roof", status: "in_progress", date: iso(-12) }],
       messages: [],
     },
     {
@@ -221,7 +221,7 @@ export const crmDemo = {
       contractValue: 46_000, paid: 33_700,
       contracts: [{ no: "CON-2026-0005", value: 46_000, signed: dateOnly(-175), status: "signed" }],
       payments: [{ date: iso(-91), amount: 6_000, method: "evc" }],
-      complaints: [{ subject: "Gate size different from drawing", status: "resolved", date: iso(-40) }],
+      complaints: [{ id: "cm3", subject: "Gate size different from drawing", status: "resolved", date: iso(-40) }],
       messages: [],
     },
   ],

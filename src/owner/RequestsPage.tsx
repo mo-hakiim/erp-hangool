@@ -31,6 +31,12 @@ export function RequestsPage() {
   const list = all.filter((r) => (view === "open" ? isOpen(r) : !isOpen(r)));
   const current = all.find((r) => r.id === selected) ?? null;
   useEffect(() => { const id = params.get("id"); if (id) setSelected(id); }, [params]);
+  // Arriving from a client's page: show the tab the linked request lives in.
+  useEffect(() => {
+    const id = params.get("id"), r = id ? all.find((x) => x.id === id) : null;
+    if (r) setView(isOpen(r) ? "open" : "done");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, params]);
 
   return (
     <div>

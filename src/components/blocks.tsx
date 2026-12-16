@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { Link } from "react-router-dom";
 import { FlaskConical, X } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/format";
@@ -73,8 +74,9 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: Array<
             aria-selected={value === tab.key}
             onClick={() => onChange(tab.key)}
             className={cn(
-              "-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors",
-              value === tab.key ? "border-gold text-primary" : "border-transparent text-neutral-500 hover:border-neutral-300 hover:text-neutral-800",
+              "-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold outline-none transition-colors focus-visible:bg-neutral-100",
+              // Only the selected tab is underlined; hover tints the text (and only on devices that really hover, so a tap never leaves a stuck underline).
+              value === tab.key ? "border-gold text-primary" : "border-transparent text-neutral-500 [@media(hover:hover)]:hover:text-neutral-800",
             )}
           >
             {tab.label}
@@ -127,12 +129,14 @@ export function StatusBadge({ value }: { value: string | null | undefined }) {
   return <Badge tone={statusTone[value] ?? "slate"}>{statusLabel(t, value)}</Badge>;
 }
 
-export function StatCard({ label, value, hint, icon, tone = "slate", demo, live, trend }: {
+export function StatCard({ label, value, hint, icon, tone = "slate", demo, live, trend, to }: {
   label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode; tone?: "slate" | "amber" | "green" | "red" | "blue"; demo?: boolean; live?: boolean; trend?: number;
+  /** Makes the whole card a link to this route. */
+  to?: string;
 }) {
   const ring = { slate: "bg-neutral-100 text-neutral-600", amber: "bg-amber-100 text-amber-700", green: "bg-emerald-100 text-emerald-700", red: "bg-red-100 text-red-700", blue: "bg-sky-100 text-sky-700" }[tone];
-  return (
-    <Card className="p-4 transition-shadow hover:shadow-lift">
+  const card = (
+    <Card className={cn("p-4 transition-shadow hover:shadow-lift", to && "h-full cursor-pointer hover:border-primary/40")}>
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-bold uppercase tracking-wide text-neutral-500">{label}</p>
         {icon && <span className={cn("rounded-lg p-1.5", ring)}>{icon}</span>}
@@ -148,6 +152,7 @@ export function StatCard({ label, value, hint, icon, tone = "slate", demo, live,
       </div>
     </Card>
   );
+  return to ? <Link to={to} className="block rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{card}</Link> : card;
 }
 
 export function Section({ title, actions, children, demo, live, className, flush }: {
