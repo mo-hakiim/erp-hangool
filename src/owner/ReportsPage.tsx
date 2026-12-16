@@ -8,7 +8,7 @@ import { Alert, Button, Card, PageHeader, Spinner } from "@/components/ui";
 import { LiveBadge, Section, statusLabel } from "@/components/blocks";
 import { useLoad } from "@/owner/useQuery";
 import { LEAD_SOURCES, LEAD_STATUSES } from "@/staff/marketing";
-import { financeReport, hrReport, inventoryReport, marketingReport, procurementReport, projectReport, rangeFor } from "./reportsData";
+import { financeReport, hrExtra, hrReport, inventoryReport, listingsReport, marketingReport, procurementExtra, procurementReport, projectReport, rangeFor, stockMovementsReport } from "./reportsData";
 
 type Cat = "financial" | "project" | "procurement" | "inventory" | "hr" | "marketing";
 type Period = "daily" | "weekly" | "monthly";
@@ -31,71 +31,112 @@ export function ReportsPage() {
     return d(range.to, { month: "long", year: "numeric" });
   }, [period, range, locale]);
 
-  const { data: report, error, loading } = useLoad(async (): Promise<Report> => {
+  const { data: loaded, error, loading } = useLoad(async (): Promise<Report & { cat: Cat }> => {
     const m = (v: number) => money(v);
     const r = t.reports;
-    switch (cat) {
-      case "financial": {
-        const f = await financeReport(range);
-        return {
-          summary: [[r.income, m(f.income)], [r.expenses, m(f.expenses)], [r.net, m(f.income - f.expenses)], [r.outstanding, m(f.outstanding)], [r.overdue, m(f.overdue)]],
-          head: [t.common.reference, t.common.name, t.common.type, t.common.amount],
-          rows: f.accounts.map((a) => [a.code, a.name, a.type === "income" ? r.income : r.expenses, m(a.amount)]),
-        };
+    const num = (v: number) => v.toLocaleString(locale);
+    const S = (k: string, v: string): [string, string] => [k, v];
+    const out = async (): Promise<Report> => {
+      switch (cat) {
+        case "financial": {
+          const f = await financeReport(range);
+          const inc = f.accounts.filter((a) => a.type === "income"), exp = f.accounts.filter((a) => a.type === "expense");
+          const margin = f.income > 0 ? `${Math.round(((f.income - f.expenses) / f.income) * 100)}%` : "—";
+          return {
+            summary: [S(r.income, m(f.income)), S(r.expenses, m(f.expenses)), S(r.net, m(f.income - f.expenses)), S(r.margin, margin),
+              S(r.paymentsReceived, `${m(f.received)} · ${f.receivedCount}`), S(r.invoicesIssued, `${m(f.invoicesIssuedAmount)} · ${f.invoicesIssued}`),
+              S(r.outstanding, m(f.outstanding)), S(r.overdue, m(f.overdue))],
+            head: [t.common.reference, t.common.name, t.common.type, t.common.amount, r.share],
+            rows: [
+              ...inc.map((a) => [a.code, a.name, r.income, m(a.amount), f.income ? `${Math.round((a.amount / f.income) * 100)}%` : "—"]),
+              ...(inc.length ? [["", `${r.totalRow} ${r.income}`, "", m(f.income), ""]] : []),
+              ...exp.map((a) => [a.code, a.name, r.expenses, m(a.amount), f.expenses ? `${Math.round((a.amount / f.expenses) * 100)}%` : "—"]),
+              ...(exp.length ? [["", `${r.totalRow} ${r.expenses}`, "", m(f.expenses), ""]] : []),
+              ...(f.accounts.length ? [["", r.net, "", m(f.income - f.expenses), ""]] : []),
+            ],
+          };
+        }
+        case "project": {
+          const p = await projectReport();
+          const sum = (k: "budget" | "actual" | "invoiced" | "collected" | "contract") => p.reduce((s, x) => s + x[k], 0);
+          const live = p.filter((x) => !["cancelled", "handed_over"].includes(x.status));
+          const avg = live.length ? Math.round(live.reduce((s, x) => s + x.progress, 0) / live.length) : 0;
+          return {
+            summary: [S(r.projectsCount, String(p.length)), S(r.activeProjects, String(p.filter((x) => x.status === "active").length)),
+              S(r.delayedProjects, String(p.filter((x) => x.delayed).length)), S(r.avgProgress, `${avg}%`),
+              S(r.contractValue, m(sum("contract"))), S(r.budget, m(sum("budget"))), S(r.actual, m(sum("actual"))),
+              S(r.overBudget, String(p.filter((x) => x.budget > 0 && x.actual > x.budget).length)),
+              S(r.invoiced, m(sum("invoiced"))), S(r.collected, m(sum("collected"))), S(r.stillToCollect, m(sum("invoiced") - sum("collected")))],
+            head: [t.common.project, t.common.status, t.common.progress, r.contractValue, r.budget, r.actual, r.remaining, r.invoiced, r.collected, r.endDate],
+            rows: p.map((x) => [`${x.code} · ${x.name}`, statusLabel(t, x.status) + (x.delayed ? ` · ${statusLabel(t, "overdue")}` : ""), `${x.progress}%`,
+              m(x.contract), m(x.budget), m(x.actual), m(x.budget - x.actual), m(x.invoiced), m(x.collected), x.endDate || "—"]),
+          };
+        }
+        case "procurement": {
+          const [o, ex] = await Promise.all([procurementReport(range), procurementExtra(range)]);
+          const bySupplier = new Map<string, number>();
+          for (const x of o) bySupplier.set(x.supplier, (bySupplier.get(x.supplier) ?? 0) + x.amount);
+          const top = [...bySupplier.entries()].sort((a, b) => b[1] - a[1])[0];
+          const count = (st: string) => o.filter((x) => x.status === st).length;
+          const total = o.reduce((s, x) => s + x.amount, 0);
+          return {
+            summary: [S(r.spent, m(total)), S(r.poCount, String(o.length)), S(r.avgOrder, o.length ? m(total / o.length) : "—"),
+              S(r.requestsRaised, String(ex.requests)), S(r.requestsOpen, String(ex.openRequests)),
+              S(statusLabel(t, "delivered"), String(count("delivered"))), S(r.awaitingDelivery, String(o.filter((x) => ["approved", "ordered", "partially_delivered", "waiting"].includes(x.status)).length)),
+              S(r.suppliersUsed, String(bySupplier.size)), ...(top ? [S(r.topSupplier, `${top[0]} (${m(top[1])})`)] : [])],
+            head: [t.procurement.poNumber, t.common.date, r.supplier, t.common.project, t.common.amount, t.common.status],
+            rows: [...o.map((x) => [x.po, x.date, x.supplier, x.project, m(x.amount), statusLabel(t, x.status)]),
+              ...(o.length ? [[r.totalRow, "", "", "", m(total), ""]] : [])],
+          };
+        }
+        case "inventory": {
+          const [s, mv] = await Promise.all([inventoryReport(), stockMovementsReport(range)]);
+          return {
+            summary: [S(r.stockValue, m(s.reduce((a, x) => a + x.value, 0))), S(t.common.count, String(s.length)), S(statusLabel(t, "low"), String(s.filter((x) => x.low).length)),
+              S(r.outOfStock, String(s.filter((x) => x.qty <= 0).length)),
+              S(r.stockIn, `${mv.in.count} · ${m(mv.in.value)}`), S(r.stockOut, `${mv.out.count} · ${m(mv.out.value)}`),
+              S(r.adjustments, `${mv.adjust.count} · ${m(mv.adjust.value)}`), S(r.transfers, String(mv.transfer.count))],
+            head: [r.item, r.category, r.onHand, r.minLevel, r.unitCost, r.stockValue],
+            rows: s.map((x) => [x.name + (x.low ? ` (${statusLabel(t, "low")})` : ""), x.category || "—", `${num(x.qty)} ${x.unit}`, x.min == null ? "—" : num(x.min), m(x.cost), m(x.value)]),
+          };
+        }
+        case "hr": {
+          const [h, ex] = await Promise.all([hrReport(range), hrExtra(range)]);
+          const head = h.departments.reduce((s, d) => s + d.headcount, 0);
+          const onLeave = h.departments.reduce((s, d) => s + d.onLeave, 0);
+          return {
+            summary: [S(r.headcount, String(head)), S(r.onLeave, String(onLeave)), S(r.newHires, String(ex.newHires)),
+              S(r.daysPresent, String(ex.present)), S(r.daysAbsent, String(ex.absent)), S(r.daysLate, String(ex.late)), S(r.daysLeave, String(ex.leaveDays)),
+              S(r.leaveRequests, `${ex.leaveApproved} ${statusLabel(t, "approved").toLowerCase()} · ${ex.leavePending} ${statusLabel(t, "pending").toLowerCase()}`),
+              S(r.advances, `${ex.advances} · ${m(ex.advancesAmount)}`),
+              ...h.runs.map((x) => S(`${r.payrollRun} ${x.month} (${statusLabel(t, x.status)})`, `${m(x.net)} · ${x.employees} ${r.employees.toLowerCase()}`))],
+            head: [r.department, r.headcount, r.onLeave],
+            rows: [...h.departments.map((d) => [d.department, String(d.headcount), String(d.onLeave)]), [r.totalRow, String(head), String(onLeave)]],
+          };
+        }
+        case "marketing": {
+          const [leads, listings] = await Promise.all([marketingReport(range), listingsReport()]);
+          const cell = (src: string | null, st: string | null) => leads.filter((l) => (!src || l.source === src) && (!st || l.status === st)).length;
+          const sources = LEAD_SOURCES.filter((s) => cell(s, null) > 0);
+          const signed = cell(null, "signed"), lost = cell(null, "lost");
+          const open = cell(null, "new") + cell(null, "contacted") + cell(null, "visiting");
+          const lst = (st: string) => listings.filter((l) => l.status === st).length;
+          return {
+            summary: [S(r.newLeads, String(leads.length)), S(r.openLeads, String(open)), S(statusLabel(t, "signed"), String(signed)), S(statusLabel(t, "lost"), String(lost)),
+              S(t.marketing.conversion, signed + lost ? `${Math.round((signed / (signed + lost)) * 100)}% ${t.crm.ofClosedLeads.split(" (")[0]}` : "—"),
+              S(r.listingsTotal, String(listings.length)), S(statusLabel(t, "available"), String(lst("available"))),
+              S(statusLabel(t, "reserved"), String(lst("reserved"))), S(statusLabel(t, "sold"), String(lst("sold"))), S(statusLabel(t, "rented"), String(lst("rented")))],
+            head: [r.source, ...LEAD_STATUSES.map((s) => statusLabel(t, s)), t.common.total],
+            rows: [...sources.map((s) => [t.mkt.sources[s], ...LEAD_STATUSES.map((st) => String(cell(s, st))), String(cell(s, null))]),
+              ...(leads.length ? [[r.totalRow, ...LEAD_STATUSES.map((st) => String(cell(null, st))), String(leads.length)]] : [])],
+          };
+        }
       }
-      case "project": {
-        const p = await projectReport();
-        const sum = (k: "budget" | "actual" | "invoiced" | "collected") => p.reduce((s, x) => s + x[k], 0);
-        return {
-          summary: [[r.budget, m(sum("budget"))], [r.actual, m(sum("actual"))], [r.invoiced, m(sum("invoiced"))], [r.collected, m(sum("collected"))]],
-          head: [t.common.project, t.common.status, t.common.progress, r.budget, r.actual, r.remaining, r.invoiced, r.collected],
-          rows: p.map((x) => [`${x.code} · ${x.name}`, statusLabel(t, x.status), `${x.progress}%`, m(x.budget), m(x.actual), m(x.budget - x.actual), m(x.invoiced), m(x.collected)]),
-        };
-      }
-      case "procurement": {
-        const o = await procurementReport(range);
-        const bySupplier = new Map<string, number>();
-        for (const x of o) bySupplier.set(x.supplier, (bySupplier.get(x.supplier) ?? 0) + x.amount);
-        const top = [...bySupplier.entries()].sort((a, b) => b[1] - a[1])[0];
-        return {
-          summary: [[r.spent, m(o.reduce((s, x) => s + x.amount, 0))], [r.poCount, String(o.length)], ...(top ? [[r.supplier, `${top[0]} (${m(top[1])})`] as [string, string]] : [])],
-          head: [t.procurement.poNumber, t.common.date, r.supplier, t.common.project, t.common.amount, t.common.status],
-          rows: o.map((x) => [x.po, x.date, x.supplier, x.project, m(x.amount), statusLabel(t, x.status)]),
-        };
-      }
-      case "inventory": {
-        const s = await inventoryReport();
-        return {
-          summary: [[r.stockValue, m(s.reduce((a, x) => a + x.value, 0))], [t.common.count, String(s.length)], [statusLabel(t, "low"), String(s.filter((x) => x.low).length)]],
-          head: [r.item, r.onHand, r.unitCost, r.stockValue],
-          rows: s.map((x) => [x.name + (x.low ? ` (${statusLabel(t, "low")})` : ""), `${x.qty.toLocaleString(locale)} ${x.unit}`, m(x.cost), m(x.value)]),
-        };
-      }
-      case "hr": {
-        const h = await hrReport(range);
-        const head = h.departments.reduce((s, d) => s + d.headcount, 0);
-        return {
-          summary: [[r.headcount, String(head)], [r.onLeave, String(h.departments.reduce((s, d) => s + d.onLeave, 0))],
-            ...h.runs.map((x) => [`${r.payrollRun} ${x.month} (${statusLabel(t, x.status)})`, `${m(x.net)} · ${x.employees} ${r.employees.toLowerCase()}`] as [string, string])],
-          head: [r.department, r.headcount, r.onLeave],
-          rows: [...h.departments.map((d) => [d.department, String(d.headcount), String(d.onLeave)]), [r.totalRow, String(head), String(h.departments.reduce((s, d) => s + d.onLeave, 0))]],
-        };
-      }
-      case "marketing": {
-        const leads = await marketingReport(range);
-        const cell = (src: string | null, st: string | null) => leads.filter((l) => (!src || l.source === src) && (!st || l.status === st)).length;
-        const sources = LEAD_SOURCES.filter((s) => cell(s, null) > 0);
-        const signed = cell(null, "signed");
-        return {
-          summary: [[r.leads, String(leads.length)], [statusLabel(t, "signed"), String(signed)],
-            [t.marketing.conversion, leads.length ? `${Math.round((signed / leads.length) * 100)}%` : "—"]],
-          head: [r.source, ...LEAD_STATUSES.map((s) => statusLabel(t, s)), t.common.total],
-          rows: [...sources.map((s) => [t.mkt.sources[s], ...LEAD_STATUSES.map((st) => String(cell(s, st))), String(cell(s, null))]),
-            ...(leads.length ? [[r.totalRow, ...LEAD_STATUSES.map((st) => String(cell(null, st))), String(leads.length)]] : [])],
-        };
-      }
-    }
+    };
+    return { ...(await out()), cat };
   }, [cat, range, t, money, locale]);
+  // While another category is loading, never show the previous one's figures.
+  const report = loaded && loaded.cat === cat ? loaded : null;
 
   const title = `${t.reports.categories[cat]} — ${t.reports[period]}`;
   const subtitle = fmt(t.reports.generatedFor, { period: periodLabel });

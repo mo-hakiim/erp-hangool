@@ -5,7 +5,7 @@ import { Camera, Download, Eye, EyeOff, FilePlus2, Loader2, Plus, Trash2, Upload
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/auth/AuthProvider";
 import { fmt, useI18n } from "@/i18n";
-import { formatDate } from "@/lib/format";
+import { formatDate, notPast } from "@/lib/format";
 import { useCompany } from "@/features/settings/CompanySettings";
 import { Alert, Badge, Button, EmptyState, Field, Input, Spinner } from "@/components/ui";
 import { Modal, Section, Select } from "@/components/blocks";
@@ -389,7 +389,7 @@ export function InvoiceModal({ projectId, clientId, stages, invoice, onClose, on
         <div className="sm:col-span-2"><Field label={t.common.description} htmlFor="inv-desc"><Input id="inv-desc" value={f.description} maxLength={160} onChange={set("description")} /></Field></div>
         <Field label={t.common.amount} htmlFor="inv-amount"><Input id="inv-amount" type="number" min="0.01" step="0.01" required inputMode="decimal"
           value={amountFromStage ? String(stageMilestone) : f.amount} onChange={set("amount")} disabled={!draft || amountFromStage} readOnly={amountFromStage} /></Field>
-        <Field label={t.finance.dueDate} htmlFor="inv-due"><Input id="inv-due" type="date" value={f.due} onChange={set("due")} /></Field>
+        <Field label={t.finance.dueDate} htmlFor="inv-due"><Input id="inv-due" type="date" min={notPast()} value={f.due} onChange={set("due")} /></Field>
         <div className="space-y-2 sm:col-span-2">
           {draft && (["pending", "draft"] as const).map((v) => (
             <label key={v} className="flex items-center gap-2 text-sm text-neutral-700">
@@ -455,7 +455,7 @@ export function MilestoneInvoiceModal({ stageId, onClose, onSaved }: { stageId: 
           <Field label={t.common.project} htmlFor="ms-project"><Input id="ms-project" readOnly disabled value={data?.st?.project ? `${data.st.project.code} · ${data.st.project.name}` : ""} /></Field>
           <Field label={t.portalAdmin.stage} htmlFor="ms-stage"><Input id="ms-stage" readOnly disabled value={data?.st?.name ?? ""} /></Field>
           <Field label={t.common.amount} htmlFor="ms-amount"><Input id="ms-amount" readOnly disabled value={data?.st ? money(Number(data.st.milestone_amount)) : ""} /></Field>
-          <Field label={t.finance.dueDate} htmlFor="ms-due"><Input id="ms-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
+          <Field label={t.finance.dueDate} htmlFor="ms-due"><Input id="ms-due" type="date" min={notPast()} value={due} onChange={(e) => setDue(e.target.value)} /></Field>
           <div className="sm:col-span-2"><Field label={t.common.description} htmlFor="ms-desc"><Input id="ms-desc" maxLength={160} value={description} placeholder={data?.st ? `Milestone: ${data.st.name}` : ""} onChange={(e) => setDescription(e.target.value)} /></Field></div>
           <div className="space-y-2 sm:col-span-2">
             {[true, false].map((v) => (

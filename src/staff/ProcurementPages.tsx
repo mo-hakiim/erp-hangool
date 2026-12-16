@@ -1,12 +1,12 @@
 // Procurement portal (/procurement): dashboard, purchase requests, purchase orders (with receiving) and suppliers.
 // The general manager, Finance and the storekeeper open the same pages read-only; the database enforces it.
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Ban, Check, ClipboardList, FileText, PackageCheck, Pencil, Plus, ShoppingCart, Truck, Wallet, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/auth/AuthProvider";
 import { fmt, useI18n } from "@/i18n";
-import { formatDate } from "@/lib/format";
+import { formatDate, notPast } from "@/lib/format";
 import { useCompany } from "@/features/settings/CompanySettings";
 import { Alert, Button, Field, Input, PageHeader, Spinner } from "@/components/ui";
 import { InfoGrid, LiveBadge, Modal, Section, Select, StatCard, StatusBadge, Textarea, Toggle, statusLabel } from "@/components/blocks";
@@ -74,12 +74,14 @@ export function ProcurementDashboard() {
             <Section title={t.supply.openRequests} flush>
               <ul className="divide-y divide-neutral-100">
                 {stats.openRequests.slice(0, 6).map((r) => (
-                  <li key={r.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
-                    <div className="min-w-0">
-                      <p className="font-medium text-neutral-900">{r.request_no} · {projectLabel(r.project) ?? t.supply.warehouse}</p>
-                      <p className="truncate text-neutral-500">{r.summary}</p>
-                    </div>
-                    <div className="text-right"><StatusBadge value={r.status} /><p className="mt-1 text-xs text-neutral-500">{formatDate(r.needed_by)}</p></div>
+                  <li key={r.id}>
+                    <Link to={`/procurement/requests?id=${r.id}`} className="flex items-start justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-primary-soft/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                      <div className="min-w-0">
+                        <p className="font-medium text-neutral-900">{r.request_no} · {projectLabel(r.project) ?? t.supply.warehouse}</p>
+                        <p className="truncate text-neutral-500">{r.summary}</p>
+                      </div>
+                      <div className="text-right"><StatusBadge value={r.status} /><p className="mt-1 text-xs text-neutral-500">{formatDate(r.needed_by)}</p></div>
+                    </Link>
                   </li>
                 ))}
                 {stats.openRequests.length === 0 && <li className="px-4 py-6 text-center text-sm text-neutral-500">{t.common.noResults}</li>}
@@ -102,6 +104,10 @@ export function PurchaseRequestsPage() {
   const [ordering, setOrdering] = useState<PurchaseRequest | null>(null);
   const { data, error, loading, reload } = useLoad(loadRequests);
   const rows = data ?? [];
+  const [params, setParams] = useSearchParams();
+  const openId = params.get("id");
+  const openReq = rows.find((r) => r.id === openId) ?? null;
+  const setOpen = (id: string | null) => setParams(id ? { id } : {}, { replace: true });
 
   async function review(r: PurchaseRequest, status: "sourcing" | "rejected") {
     let note: string | null = null;
@@ -121,7 +127,7 @@ export function PurchaseRequestsPage() {
       {msg && <div className="mb-4"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
       {error && <div className="mb-4"><Alert tone="error">{fmt(t.common.loadError, { msg: error })}</Alert></div>}
       {loading && !data ? <Spinner /> : (
-        <DataTable rows={rows} rowKey={(r) => r.id} exportName="purchase-requests"
+        <DataTable rows={rows} rowKey={(r) => r.id} exportName="purchase-requests" onRowClick={(r) => setOpen(r.id)} selectedKey={openId}
           columns={[
             { key: "request_no", label: t.supply.requestNo, primary: true },
             { key: "project", label: t.common.project, value: (r) => projectLabel(r.project) ?? t.supply.warehouse },
@@ -141,12 +147,42 @@ export function PurchaseRequestsPage() {
           toolbar={rights.request && <Button size="sm" onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> {t.supply.newRequest}</Button>}
           emptyTitle={t.common.noResults} />
       )}
+      {openReq && <RequestDetailModal req={openReq} onClose={() => setOpen(null)} />}
       {adding && <RequestModal onClose={() => setAdding(false)} onSaved={async () => { setAdding(false); setMsg({ tone: "success", text: t.supply.requestSent }); await reload(); }} />}
       {ordering && (
         <PoModal request={ordering} onClose={() => setOrdering(null)}
           onSaved={async (text) => { setOrdering(null); setMsg({ tone: "success", text }); await reload(); }} />
       )}
     </div>
+  );
+}
+
+function RequestDetailModal({ req, onClose }: { req: PurchaseRequest; onClose: () => void }) {
+  const { t } = useI18n();
+  return (
+    <Modal open wide onClose={onClose} title={`${t.supply.requestNo} ${req.request_no}`} footer={<Button variant="secondary" onClick={onClose}>{t.app.close}</Button>}>
+      <div className="space-y-4">
+        <InfoGrid items={[
+          { label: t.common.project, value: projectLabel(req.project) ?? t.supply.warehouse },
+          { label: t.common.status, value: <StatusBadge value={req.status} /> },
+          { label: t.supply.requestedBy, value: req.requester },
+          { label: t.supply.neededBy, value: formatDate(req.needed_by) },
+          ...(req.notes ? [{ label: t.common.notes, value: req.notes }] : []),
+        ]} />
+        <div className="overflow-hidden rounded-xl border border-neutral-200">
+          <table className="min-w-full divide-y divide-neutral-100 text-sm">
+            <thead className="bg-neutral-50 text-left text-[11px] font-bold uppercase tracking-wider text-neutral-500">
+              <tr><th className="px-3 py-2">{t.supply.item}</th><th className="px-3 py-2 text-right">{t.common.quantity}</th></tr>
+            </thead>
+            <tbody className="divide-y divide-neutral-100">
+              {req.lines.map((l) => (
+                <tr key={l.id}><td className="px-3 py-2">{l.item?.name ?? "—"}</td><td className="px-3 py-2 text-right tabular-nums">{l.quantity} {unitLabel(t, l.item?.unit ?? "")}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -251,7 +287,7 @@ function PoModal({ request, onClose, onSaved }: { request?: PurchaseRequest; onC
           </Select>
         </Field>
         <Field label={`${t.supply.expected} (${t.common.optional})`} htmlFor="po-expected">
-          <Input id="po-expected" type="date" value={expected} onChange={(e) => setExpected(e.target.value)} />
+          <Input id="po-expected" type="date" min={notPast()} value={expected} onChange={(e) => setExpected(e.target.value)} />
         </Field>
         <Field label={`${t.common.notes} (${t.common.optional})`} htmlFor="po-notes">
           <Input id="po-notes" maxLength={200} value={notes} onChange={(e) => setNotes(e.target.value)} />

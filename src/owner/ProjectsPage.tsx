@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { notPast } from "@/lib/format";
 import { useAuth } from "@/auth/AuthProvider";
 import { usePortalBase } from "@/app/nav";
 import { useNavigate } from "react-router-dom";
@@ -210,8 +211,8 @@ export function ProjectModal({ project, onClose, onSaved }: { project?: Editable
             {PROJECT_STATUSES.filter((s) => project || (s !== "cancelled" && s !== "active")).map((s) => <option key={s} value={s}>{statusLabel(t, s)}</option>)}
           </Select>
         </Field>
-        <Field label={t.projects.startDate} htmlFor="p-start"><Input id="p-start" type="date" value={form.start_date} onChange={set("start_date")} /></Field>
-        <Field label={t.projects.endDate} htmlFor="p-end"><Input id="p-end" type="date" min={form.start_date || undefined} value={form.end_date} onChange={set("end_date")} /></Field>
+        <Field label={t.projects.startDate} htmlFor="p-start"><Input id="p-start" type="date" min={notPast(project?.start_date)} value={form.start_date} onChange={set("start_date")} /></Field>
+        <Field label={t.projects.endDate} htmlFor="p-end"><Input id="p-end" type="date" min={form.start_date && form.start_date > notPast() ? form.start_date : notPast(project?.end_date)} value={form.end_date} onChange={set("end_date")} /></Field>
         <Field label={t.projects.contractValue} htmlFor="p-value"><Input id="p-value" type="number" min="0" step="0.01" inputMode="decimal" value={form.contract_value} onChange={set("contract_value")} /></Field>
         <Field label={t.projects.budget} htmlFor="p-budget"><Input id="p-budget" type="number" min="0" step="0.01" inputMode="decimal" value={form.budget} onChange={set("budget")} /></Field>
         <div className="sm:col-span-2"><Field label={t.common.description} htmlFor="p-desc"><Input id="p-desc" maxLength={500} value={form.description} onChange={set("description")} /></Field></div>

@@ -1,8 +1,8 @@
 // Marketing portal (/marketing): leads, real estate listings and website content.
 // Marketing, the general manager and the owner. Every rule is enforced again by the database (RLS and
 // functions in migration 1200); the public website reads only the pub_* views.
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Link, NavLink, useSearchParams } from "react-router-dom";
 import {
   Building2, CheckCircle2, Eye, EyeOff, Globe, ImagePlus, Inbox, MessageSquare, Pencil, Plus, Target, Trash2, UserPlus, Video, X,
 } from "lucide-react";
@@ -98,12 +98,14 @@ export function MarketingDashboard() {
             {!rows.length ? <p className="p-4 text-sm text-neutral-500">{t.mkt.noLeads}</p> : (
               <ul className="divide-y divide-neutral-100">
                 {rows.slice(0, 6).map((l) => (
-                  <li key={l.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-neutral-900">{l.name}</p>
-                      <p className="truncate text-xs text-neutral-500">{t.mkt.sources[l.source]} · {t.mkt.interests[l.interest]} · {timeAgo(l.created_at, t)}</p>
-                    </div>
-                    <StatusBadge value={l.status} />
+                  <li key={l.id}>
+                    <Link to={`/marketing/leads?id=${l.id}`} className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-primary-soft/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-neutral-900">{l.name}</p>
+                        <p className="truncate text-xs text-neutral-500">{t.mkt.sources[l.source]} · {t.mkt.interests[l.interest]} · {timeAgo(l.created_at, t)}</p>
+                      </div>
+                      <StatusBadge value={l.status} />
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -124,6 +126,15 @@ export function LeadsPage() {
   const listings = useLoad(loadListings);
   const [editing, setEditing] = useState<Lead | "new" | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
+  const [params, setParams] = useSearchParams();
+  const focusId = params.get("id");
+  // Arriving from the dashboard's latest leads: open that lead.
+  useEffect(() => {
+    const l = focusId ? leads.data?.find((x) => x.id === focusId) : null;
+    if (l) setEditing(l);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusId, leads.data]);
+  const closeLead = () => { setEditing(null); if (focusId) setParams({}, { replace: true }); };
   const opt = <K extends string>(keys: readonly K[], label: (k: K) => string) => keys.map((k) => ({ value: k, label: label(k) }));
 
   return (
@@ -149,8 +160,8 @@ export function LeadsPage() {
       )}
       {editing && (
         <LeadModal lead={editing === "new" ? null : editing} listings={listings.data ?? []} rights={r}
-          onClose={() => setEditing(null)}
-          onSaved={async (text) => { setEditing(null); setMsg(text ? { tone: "success", text } : null); await leads.reload(); }} />
+          onClose={closeLead}
+          onSaved={async (text) => { closeLead(); setMsg(text ? { tone: "success", text } : null); await leads.reload(); }} />
       )}
     </MktPage>
   );

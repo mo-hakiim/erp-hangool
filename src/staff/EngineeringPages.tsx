@@ -119,10 +119,11 @@ function Thumbs({ paths }: { paths: string[] }) {
   const urls = useSignedUrls(paths);
   if (!paths.length) return null;
   return (
-    <div className="mt-2 flex gap-2 overflow-x-auto">
+    // A wrapping grid (4 across, 3 on very small phones) so every photo fits the screen; no sideways scrolling.
+    <div className="mt-2 grid grid-cols-3 gap-2 min-[380px]:grid-cols-4">
       {paths.map((p) => urls[p]
-        ? <a key={p} href={urls[p]} target="_blank" rel="noreferrer"><img src={urls[p]} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded-lg object-cover" /></a>
-        : <div key={p} className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-neutral-100"><Loader2 className="h-4 w-4 animate-spin text-neutral-400" /></div>)}
+        ? <a key={p} href={urls[p]} target="_blank" rel="noreferrer" className="block min-w-0"><img src={urls[p]} alt="" loading="lazy" className="aspect-square w-full rounded-lg object-cover" /></a>
+        : <div key={p} className="flex aspect-square w-full items-center justify-center rounded-lg bg-neutral-100"><Loader2 className="h-4 w-4 animate-spin text-neutral-400" /></div>)}
     </div>
   );
 }
@@ -178,11 +179,11 @@ export function EngineeringHome() {
                   {t.eng.currentStage}: <span className="font-semibold">{p.current_stage ?? t.eng.allDone}</span>
                   {p.end_date ? ` · ${t.common.end}: ${formatDate(p.end_date, locale)}` : ""}
                 </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {r.site && <Link className="text-xs font-semibold text-primary hover:underline" to={`/engineering/log?p=${p.id}`}>{t.nav.siteLog}</Link>}
-                  {r.site && <Link className="text-xs font-semibold text-primary hover:underline" to={`/engineering/progress?p=${p.id}`}>{t.nav.progress}</Link>}
-                  {r.boqRead && <Link className="text-xs font-semibold text-primary hover:underline" to={`/engineering/boq?p=${p.id}`}>{t.nav.boq}</Link>}
-                  {r.design && <Link className="text-xs font-semibold text-primary hover:underline" to={`/engineering/drawings?p=${p.id}`}>{t.nav.drawings}</Link>}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {r.site && <Link className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-primary/30 bg-primary-soft/50 px-3.5 text-sm font-semibold text-primary shadow-sm transition-colors hover:bg-primary-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" to={`/engineering/log?p=${p.id}`}>{t.nav.siteLog}</Link>}
+                  {r.site && <Link className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-primary/30 bg-primary-soft/50 px-3.5 text-sm font-semibold text-primary shadow-sm transition-colors hover:bg-primary-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" to={`/engineering/progress?p=${p.id}`}>{t.nav.progress}</Link>}
+                  {r.boqRead && <Link className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-primary/30 bg-primary-soft/50 px-3.5 text-sm font-semibold text-primary shadow-sm transition-colors hover:bg-primary-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" to={`/engineering/boq?p=${p.id}`}>{t.nav.boq}</Link>}
+                  {r.design && <Link className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-primary/30 bg-primary-soft/50 px-3.5 text-sm font-semibold text-primary shadow-sm transition-colors hover:bg-primary-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" to={`/engineering/drawings?p=${p.id}`}>{t.nav.drawings}</Link>}
                 </div>
               </li>
             ))}
@@ -315,7 +316,7 @@ function LogModal({ project, stages, onClose, onSaved }: { project: EngProject; 
         {error && <Alert tone="error">{error}</Alert>}
         <div className="grid grid-cols-2 gap-3">
           <Field label={t.common.date} htmlFor="log-date"><Input id="log-date" type="date" required value={date} max={todayIso()} onChange={(e) => setDate(e.target.value)} /></Field>
-          <Field label={t.eng.workers} htmlFor="log-workers"><Input id="log-workers" type="number" min="0" max="999" inputMode="numeric" required value={workers} onChange={(e) => setWorkers(e.target.value)} /></Field>
+          <Field label={t.eng.workersCount} htmlFor="log-workers"><Input id="log-workers" type="number" min="0" max="999" inputMode="numeric" required value={workers} onChange={(e) => setWorkers(e.target.value)} /></Field>
         </div>
         <fieldset>
           <legend className="mb-1.5 text-sm font-semibold text-neutral-700"><CloudSun className="mr-1 inline h-4 w-4" />{t.eng.weather}</legend>
@@ -896,6 +897,8 @@ function Boq({ project }: { project: EngProject }) {
   );
 }
 
+const OTHER_ITEM = "__other__";
+
 function BoqItemModal({ project, item, version, sections, onClose, onSaved }: {
   project: EngProject; item: BoqItem | null; version: number; sections: string[]; onClose: () => void; onSaved: () => void;
 }) {
@@ -908,6 +911,7 @@ function BoqItemModal({ project, item, version, sections, onClose, onSaved }: {
     quantity: item ? String(item.quantity) : "", unit_price: item ? String(item.unit_price) : "",
     inventory_item_id: item?.inventory_item_id ?? "", stage_id: item?.stage_id ?? "",
   });
+  const [custom, setCustom] = useState(!!item && !item.inventory_item_id); // typed-in item (labour, subcontract…) instead of a stock item
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -915,6 +919,7 @@ function BoqItemModal({ project, item, version, sections, onClose, onSaved }: {
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!auth.session) return;
+    if (!f.description.trim()) return setError(t.eng.chooseItem);
     setBusy(true);
     setError(null);
     const row = {
@@ -944,20 +949,28 @@ function BoqItemModal({ project, item, version, sections, onClose, onSaved }: {
           </Select>
         </Field>
         <div className="sm:col-span-2">
-          <Field label={t.eng.item} htmlFor="boq-desc"><Input id="boq-desc" required maxLength={200} value={f.description} onChange={set("description")} /></Field>
+          <Field label={t.eng.item} htmlFor="boq-item" hint={f.inventory_item_id ? t.eng.itemFromStock : undefined}>
+            <Select id="boq-item" required value={f.inventory_item_id || (custom ? OTHER_ITEM : "")} onChange={(e) => {
+              const v = e.target.value;
+              if (v === OTHER_ITEM) { setCustom(true); setF((x) => ({ ...x, inventory_item_id: "", description: x.inventory_item_id ? "" : x.description })); return; }
+              const it = stock.data?.find((x) => x.id === v);
+              setCustom(false);
+              setF((x) => ({ ...x, inventory_item_id: v, unit: it?.unit ?? x.unit, description: it?.name ?? "" }));
+            }}>
+              <option value="">{t.eng.chooseItem}</option>
+              {(stock.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              <option value={OTHER_ITEM}>{t.eng.otherItem}</option>
+            </Select>
+          </Field>
         </div>
+        {custom && (
+          <div className="sm:col-span-2">
+            <Field label={t.eng.itemName} htmlFor="boq-desc"><Input id="boq-desc" required maxLength={200} value={f.description} onChange={set("description")} /></Field>
+          </div>
+        )}
         <Field label={t.common.unit} htmlFor="boq-unit">
-          <Select id="boq-unit" value={f.unit} onChange={set("unit")}>
-            {[...UNITS, "lump_sum", "day"].map((u) => <option key={u} value={u}>{unitLabel(t, u)}</option>)}
-          </Select>
-        </Field>
-        <Field label={t.eng.linkedMaterial} htmlFor="boq-item">
-          <Select id="boq-item" value={f.inventory_item_id} onChange={(e) => {
-            const it = stock.data?.find((x) => x.id === e.target.value);
-            setF((x) => ({ ...x, inventory_item_id: e.target.value, unit: it?.unit ?? x.unit, description: x.description || it?.name || "" }));
-          }}>
-            <option value="">{t.eng.noMaterial}</option>
-            {(stock.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          <Select id="boq-unit" value={f.unit} onChange={set("unit")} disabled={!!f.inventory_item_id}>
+            {[...new Set([...UNITS, "lump_sum", "day", f.unit])].map((u) => <option key={u} value={u}>{unitLabel(t, u)}</option>)}
           </Select>
         </Field>
         <Field label={t.common.quantity} htmlFor="boq-qty"><Input id="boq-qty" type="number" min="0" step="any" inputMode="decimal" required value={f.quantity} onChange={set("quantity")} /></Field>

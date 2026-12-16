@@ -4,7 +4,7 @@ import { NavLink } from "react-router-dom";
 import { Plus, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/i18n";
-import { cn } from "@/lib/format";
+import { cn, notPast } from "@/lib/format";
 import { Alert, Button, Field, Input } from "@/components/ui";
 import { Modal, Select, Textarea } from "@/components/blocks";
 import { useLoad } from "@/owner/useQuery";
@@ -130,7 +130,7 @@ export function RequestModal({ initial, onClose, onSaved }: { initial?: Line[]; 
           </Select>
         </Field>
         <Field label={`${t.supply.neededBy} (${t.common.optional})`} htmlFor="req-needed">
-          <Input id="req-needed" type="date" value={neededBy} onChange={(e) => setNeededBy(e.target.value)} />
+          <Input id="req-needed" type="date" min={notPast()} value={neededBy} onChange={(e) => setNeededBy(e.target.value)} />
         </Field>
         <div className="sm:col-span-2">
           <p className="mb-1.5 text-sm font-semibold text-neutral-700">{t.supply.items}</p>

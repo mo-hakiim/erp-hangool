@@ -10,13 +10,14 @@ import {
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/auth/AuthProvider";
 import { fmt, useI18n } from "@/i18n";
-import { cn, formatDate } from "@/lib/format";
+import { cn, formatDate, notPast } from "@/lib/format";
 import { useCompany } from "@/features/settings/CompanySettings";
 import { Alert, Badge, Button, EmptyState, Field, Input, PageHeader, Spinner } from "@/components/ui";
 import { LiveBadge, Modal, Section, Select, StatCard, StatusBadge, Tabs, Textarea } from "@/components/blocks";
 import { DataTable, type Column } from "@/components/DataTable";
 import { must, useLoad } from "@/owner/useQuery";
 import { openSigned, uploadDocument } from "@/owner/projectAdmin";
+import { callAdmin } from "@/owner/StaffPage";
 import {
   daysBetween, hrRights, isManagerial, loadAdvances, loadAttendance, loadBalances, loadEmployees, loadLeave, loadLeaveSteps, loadRunLines, loadRuns,
   monthEndOf, monthLabel, monthStartOf, myEmployeeId, printPayslip, rpc, today,
@@ -246,6 +247,9 @@ function EmployeeModal({ employee, employees, onClose, onSaved }: {
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // New employee: the owner can invite them by email so they set their own password (no trip to Staff & roles).
+  const [giveLogin, setGiveLogin] = useState(false);
+  const [loginEmail, setLoginEmail] = useState("");
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
   // Contract rules: permanent = no end date (cleared and locked); fixed term = end date required; casual = optional.
   const setContractType = (e: { target: { value: string } }) => {
@@ -280,9 +284,24 @@ function EmployeeModal({ employee, employees, onClose, onSaved }: {
       status: f.status,
       ...(isOwner ? { user_id: f.user_id || null } : {}), // HR never sends the sign-in link
     };
+    const wantsInvite = !employee && isOwner && giveLogin && loginEmail.trim() !== "";
     const res = employee
       ? await supabase.from("employees").update(row).eq("id", employee.id)
-      : await supabase.from("employees").insert(row);
+      : wantsInvite ? await supabase.from("employees").insert(row).select("id").single() : await supabase.from("employees").insert(row);
+    if (!res.error && wantsInvite) {
+      const newId = (res.data as unknown as { id: string } | null)?.id;
+      const inv = await callAdmin({
+        action: "invite", email: loginEmail.trim(), full_name: row.full_name, phone: row.phone ?? "", roles: ["employee"],
+        redirect_to: `${window.location.origin}/reset-password`,
+      });
+      if (inv.error || !inv.user_id || !newId) {
+        setBusy(false);
+        await onSaved(true); // the employee is saved; only the invite failed
+        return setErr(fmt(t.hrPortal.inviteFailed, { msg: inv.error === "__missing__" ? t.staff.functionMissing : inv.error ?? "" }));
+      }
+      const link = await supabase.from("employees").update({ user_id: inv.user_id }).eq("id", newId);
+      if (link.error) { setBusy(false); await onSaved(true); return setErr(link.error.message); }
+    }
     setBusy(false);
     if (res.error) return setErr(res.error.code === "23505" && /user_id/.test(res.error.message) ? t.hrPortal.loginTaken : res.error.message);
     await onSaved(false);
@@ -311,7 +330,7 @@ function EmployeeModal({ employee, employees, onClose, onSaved }: {
         </Field>
         <Field label={f.contract_type === "fixed_term" ? `${t.hrPortal.contractEnd} *` : t.hrPortal.contractEnd} htmlFor="e-end"
           hint={f.contract_type === "permanent" ? t.hrPortal.permanentNoEnd : undefined}>
-          <Input id="e-end" type="date" required={f.contract_type === "fixed_term"} disabled={f.contract_type === "permanent"} min={f.hire_date || undefined}
+          <Input id="e-end" type="date" required={f.contract_type === "fixed_term"} disabled={f.contract_type === "permanent"} min={notPast(employee?.contract_end)}
             value={f.contract_end} onChange={set("contract_end")} />
         </Field>
         <Field label={t.hrPortal.basicSalary} htmlFor="e-sal"><Input id="e-sal" type="number" min="0" step="0.01" required inputMode="decimal" value={f.base_salary} onChange={set("base_salary")} /></Field>
@@ -323,6 +342,19 @@ function EmployeeModal({ employee, employees, onClose, onSaved }: {
             {employees.filter((x) => x.id !== employee?.id && ((x.status !== "left" && isManagerial(x)) || x.id === f.manager_id)).map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
           </Select>
         </Field>
+        {isOwner && !employee && (
+          <div className="space-y-2 rounded-xl border border-neutral-200 p-3 sm:col-span-2">
+            <label className="flex items-center gap-2 text-sm font-medium text-neutral-800">
+              <input type="checkbox" className="h-4 w-4 rounded border-neutral-300 text-primary" checked={giveLogin} onChange={(e) => setGiveLogin(e.target.checked)} />
+              {t.hrPortal.giveLogin}
+            </label>
+            {giveLogin && (
+              <Field label={t.common.email} htmlFor="e-login-email" hint={t.hrPortal.giveLoginHint}>
+                <Input id="e-login-email" type="email" required value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} />
+              </Field>
+            )}
+          </div>
+        )}
         <div className="sm:col-span-2">
           <Field label={t.hrPortal.login} htmlFor="e-login" hint={isOwner ? t.hrPortal.loginHint : t.hrPortal.loginOwnerOnly}>
             <Select id="e-login" value={f.user_id} onChange={setLogin} disabled={!isOwner}>

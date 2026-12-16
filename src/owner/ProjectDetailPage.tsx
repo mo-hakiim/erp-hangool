@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, FileText, Gauge, Lock, Pencil, Plus, Send, Trash2, Users } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { fmt, useI18n } from "@/i18n";
-import { formatDate } from "@/lib/format";
+import { formatDate, notPast } from "@/lib/format";
 import { useCompany } from "@/features/settings/CompanySettings";
 import { Alert, Badge, Button, EmptyState, Field, Input, PageHeader, Spinner } from "@/components/ui";
 import { InfoGrid, LiveBadge, Modal, ProgressBar, Section, Select, StatCard, StatusBadge, Tabs, statusLabel } from "@/components/blocks";
@@ -506,8 +506,8 @@ function StageModal({ projectId, stage, nextSeq, onClose, onSaved, canManage, ca
         <Field label={t.projects.stageName} htmlFor="s-name"><Input id="s-name" required list="stage-names" disabled={!canManage} value={f.name} onChange={set("name")} /></Field>
         <datalist id="stage-names">{["foundation", "columns", "walls", "roof", "finishing"].map((n) => <option key={n} value={n} />)}</datalist>
         <Field label={t.projects.seq} htmlFor="s-seq"><Input id="s-seq" type="number" min="1" required disabled={!canManage} value={f.seq} onChange={set("seq")} /></Field>
-        <Field label={t.projects.plannedStart} htmlFor="s-start"><Input id="s-start" type="date" disabled={!canManage} value={f.planned_start} onChange={set("planned_start")} /></Field>
-        <Field label={t.projects.plannedEnd} htmlFor="s-end"><Input id="s-end" type="date" disabled={!canManage} min={f.planned_start || undefined} value={f.planned_end} onChange={set("planned_end")} /></Field>
+        <Field label={t.projects.plannedStart} htmlFor="s-start"><Input id="s-start" type="date" min={notPast(f.planned_start)} disabled={!canManage} value={f.planned_start} onChange={set("planned_start")} /></Field>
+        <Field label={t.projects.plannedEnd} htmlFor="s-end"><Input id="s-end" type="date" disabled={!canManage} min={f.planned_start && f.planned_start > notPast() ? f.planned_start : notPast(f.planned_end)} value={f.planned_end} onChange={set("planned_end")} /></Field>
         <Field label={t.projects.stageBudget} htmlFor="s-budget" hint={canBudget ? undefined : t.projects.budgetLocked}>
           <Input id="s-budget" type="number" min="0" step="0.01" disabled={!canBudget} value={f.budget_amount} onChange={set("budget_amount")} />
         </Field>

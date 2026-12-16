@@ -4,7 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Plus, Printer } from "lucide-react";
 import { fmt, useI18n } from "@/i18n";
-import { cn, formatDate } from "@/lib/format";
+import { cn, formatDate, notPast } from "@/lib/format";
 import { useCompany } from "@/features/settings/CompanySettings";
 import { Alert, Button, Card, Field, Input, Spinner } from "@/components/ui";
 import { Modal, Select, StatusBadge, Tabs, Textarea } from "@/components/blocks";
@@ -158,9 +158,9 @@ function LeaveRequestModal({ onClose, onSent }: { onClose: () => void; onSent: (
           </Field>
         </div>
         <Field label={t.common.start} htmlFor="lv-start">
-          <Input id="lv-start" type="date" required value={f.start} onChange={(e) => setF({ ...f, start: e.target.value, end: f.end < e.target.value ? e.target.value : f.end })} />
+          <Input id="lv-start" type="date" required min={notPast()} value={f.start} onChange={(e) => setF({ ...f, start: e.target.value, end: f.end < e.target.value ? e.target.value : f.end })} />
         </Field>
-        <Field label={t.common.end} htmlFor="lv-end"><Input id="lv-end" type="date" required min={f.start} value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} /></Field>
+        <Field label={t.common.end} htmlFor="lv-end"><Input id="lv-end" type="date" required min={f.start && f.start > notPast() ? f.start : notPast()} value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} /></Field>
         <div className="sm:col-span-2">
           <Field label={t.hrPortal.reason} htmlFor="lv-reason"><Textarea id="lv-reason" rows={2} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
         </div>

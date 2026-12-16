@@ -31,3 +31,9 @@ export function passwordStrongEnough(p: string) {
 export function cn(...parts: Array<string | false | null | undefined>) {
   return parts.filter(Boolean).join(" ");
 }
+
+/** `min` for a date picker that must not accept past days. A value that is already saved in the past stays valid (so old records can still be saved). */
+export function notPast(current?: string | null) {
+  const today = new Date().toLocaleDateString("en-CA");
+  return current && current < today ? current : today;
+}

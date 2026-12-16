@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Tiny data loader: runs `fn` on mount and whenever `deps` change; exposes reload. */
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
@@ -8,15 +8,20 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const run = useCallback(fn, deps);
+  const latest = useRef(0); // only the newest request may write the result (a slow older one must not overwrite a newer filter)
   const reload = useCallback(async () => {
+    const id = ++latest.current;
     setLoading(true);
     try {
-      setData(await run());
+      const result = await run();
+      if (id !== latest.current) return;
+      setData(result);
       setError(null);
     } catch (e) {
+      if (id !== latest.current) return;
       setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setLoading(false);
+      if (id === latest.current) setLoading(false);
     }
   }, [run]);
 
