@@ -1214,6 +1214,7 @@ export const en = {
     noManager: "No manager",
     login: "Sign-in account",
     noLogin: "No sign-in account",
+    loginOwnerOnly: "Only the owner can link or change a sign-in account.",
     changeLoginConfirm: "This person is already linked to {from}. Change the linked sign-in account to {to}? They will lose access to their payslips, leave and attendance under the old account.",
     removeLoginConfirm: "This person is linked to {from}. Remove the link? They will lose access to their payslips, leave and attendance.",
     loginTaken: "That sign-in account is already linked to another employee.",

@@ -236,6 +236,7 @@ function EmployeeModal({ employee, employees, onClose, onSaved }: {
   employee: Employee | null; employees: Employee[]; onClose: () => void; onSaved: (stay: boolean) => Promise<void>;
 }) {
   const { t } = useI18n();
+  const isOwner = useAuth().hasRole("owner"); // only the owner links or changes sign-in accounts
   const [f, setF] = useState({
     full_name: employee?.full_name ?? "", job_title: employee?.job_title ?? "", department: employee?.department ?? "",
     phone: employee?.phone ?? "", hire_date: employee?.hire_date ?? today(), contract_type: (employee?.contract_type ?? "permanent") as ContractType,
@@ -276,7 +277,8 @@ function EmployeeModal({ employee, employees, onClose, onSaved }: {
       full_name: f.full_name.trim(), job_title: f.job_title.trim(), department: f.department.trim() || null, phone: f.phone.trim() || null,
       hire_date: f.hire_date, contract_type: f.contract_type, contract_end: f.contract_type === "permanent" ? null : f.contract_end || null, base_salary: Number(f.base_salary || 0),
       allowances: Number(f.allowances || 0), annual_leave_days: Number(f.annual_leave_days || 0), manager_id: f.manager_id || null,
-      user_id: f.user_id || null, status: f.status,
+      status: f.status,
+      ...(isOwner ? { user_id: f.user_id || null } : {}), // HR never sends the sign-in link
     };
     const res = employee
       ? await supabase.from("employees").update(row).eq("id", employee.id)
@@ -322,8 +324,8 @@ function EmployeeModal({ employee, employees, onClose, onSaved }: {
           </Select>
         </Field>
         <div className="sm:col-span-2">
-          <Field label={t.hrPortal.login} htmlFor="e-login" hint={t.hrPortal.loginHint}>
-            <Select id="e-login" value={f.user_id} onChange={setLogin}>
+          <Field label={t.hrPortal.login} htmlFor="e-login" hint={isOwner ? t.hrPortal.loginHint : t.hrPortal.loginOwnerOnly}>
+            <Select id="e-login" value={f.user_id} onChange={setLogin} disabled={!isOwner}>
               <option value="">{t.hrPortal.noLogin}</option>
               {(logins ?? []).filter((l) => !linked.has(l.id)).map((l) => <option key={l.id} value={l.id}>{l.full_name} · {l.email}</option>)}
             </Select>
