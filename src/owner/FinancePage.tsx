@@ -121,6 +121,9 @@ export function FinancePage() {
             <Section title={t.finance.aging} demo flush>
               <div className="p-4">
                 <DataTable rows={rows as Array<Record<string, unknown> & { id: string }>} rowKey={(r) => r.id} exportName={tab === "ar" ? "receivable" : "payable"}
+                  // Show only the rows that owe something in one aging bucket; the Excel / PDF download follows this filter.
+                  filters={[{ key: "bucket", label: t.finance.aging, match: (r, v) => (r[v] as number) > 0,
+                    options: [{ value: "current", label: t.finance.current }, { value: "d30", label: t.finance.d30 }, { value: "d60", label: t.finance.d60 }, { value: "d90", label: t.finance.d90 }] }]}
                   columns={[
                     tab === "ar"
                       ? { key: "client", label: t.common.client, primary: true, render: (r) => <><p className="font-medium">{r.client as string}</p><p className="text-xs text-neutral-500">{r.project as string}</p></>, value: (r) => `${r.client} ${r.project}` }
