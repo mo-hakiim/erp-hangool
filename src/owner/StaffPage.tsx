@@ -21,7 +21,7 @@ type Person = {
 };
 
 /** Calls the admin-staff Edge Function (service_role stays on the server). */
-async function callAdmin(body: Record<string, unknown>): Promise<{ ok?: boolean; error?: string; user_id?: string }> {
+export async function callAdmin(body: Record<string, unknown>): Promise<{ ok?: boolean; error?: string; user_id?: string }> {
   const { data, error } = await supabase.functions.invoke("admin-staff", { body });
   if (error) {
     // FunctionsHttpError carries the JSON body in error.context

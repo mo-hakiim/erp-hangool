@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useAuth } from "@/auth/AuthProvider";
 import { usePortalBase } from "@/app/nav";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, HardHat, Plus } from "lucide-react";
+import { AlertTriangle, CheckCircle2, HardHat, Plus, UserPlus } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { fmt, useI18n } from "@/i18n";
 import { useCompany } from "@/features/settings/CompanySettings";
@@ -10,6 +10,7 @@ import { Alert, Button, Field, Input, PageHeader, Spinner } from "@/components/u
 import { LiveBadge, Modal, Select, StatCard, StatusBadge, statusLabel } from "@/components/blocks";
 import { DataTable, type Column } from "@/components/DataTable";
 import { must, useLoad } from "./useQuery";
+import { NewClientModal } from "./NewClientModal";
 
 export type ProjectRow = {
   project_id: string; code: string; name: string; status: string; client_id: string; manager_id: string | null;
@@ -18,6 +19,7 @@ export type ProjectRow = {
   client_name: string; manager_name: string; location: string | null;
 };
 
+const NEW_CLIENT = "__new_client__";
 const PROJECT_STATUSES = ["design", "boq", "active", "on_hold", "handed_over", "cancelled"];
 
 export async function loadManagers() {
@@ -37,6 +39,9 @@ export function ProjectsPage() {
   const base = usePortalBase();
   const canEdit = useAuth().hasRole("owner", "general_manager"); // new projects: owner and general manager only
   const [creating, setCreating] = useState(false);
+  const [newClient, setNewClient] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const isOwner = useAuth().hasRole("owner"); // client accounts are created by the owner
 
   const { data, error, loading, reload } = useLoad(async () => {
     const [summary, projects, clients, profiles] = await Promise.all([
@@ -86,7 +91,8 @@ export function ProjectsPage() {
       <PageHeader
         title={t.projects.title}
         subtitle={t.projects.subtitle}
-        actions={<><LiveBadge />{canEdit && <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t.projects.new}</Button>}</>}
+        actions={<><LiveBadge />{canEdit && <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t.projects.new}</Button>}
+          {isOwner && <Button variant="secondary" onClick={() => setNewClient(true)}><UserPlus className="h-4 w-4" /> {t.projects.newClient}</Button>}</>}
       />
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label={t.overview.activeProjects} value={stats.active} icon={<HardHat className="h-4 w-4" />} tone="blue" />
@@ -94,6 +100,7 @@ export function ProjectsPage() {
         <StatCard label={t.overview.completedProjects} value={stats.done} icon={<CheckCircle2 className="h-4 w-4" />} tone="green" />
         <StatCard label={t.projects.contractValue} value={money(stats.value, { compact: true })} tone="amber" />
       </div>
+      {notice && <div className="mb-4"><Alert tone="success">{notice}</Alert></div>}
       {error && <div className="mb-4"><Alert tone="error">{fmt(t.common.loadError, { msg: error })}</Alert></div>}
       {loading && !data ? <Spinner /> : (
         <DataTable
@@ -110,6 +117,8 @@ export function ProjectsPage() {
           emptyTitle={t.common.noResults}
         />
       )}
+      {newClient && <NewClientModal onClose={() => setNewClient(false)}
+        onCreated={(c) => { setNewClient(false); setNotice(fmt(t.projects.clientCreated, { name: c.name })); }} />}
       {creating && <ProjectModal onClose={() => setCreating(false)} onSaved={async (id) => { setCreating(false); await reload(); navigate(`${base}/projects/${id}`); }} />}
     </div>
   );
@@ -125,6 +134,8 @@ export function ProjectModal({ project, onClose, onSaved }: { project?: Editable
   const open = true;
   const { t } = useI18n();
   const { settings } = useCompany();
+  const isOwner = useAuth().hasRole("owner");
+  const [addingClient, setAddingClient] = useState(false);
   const [form, setForm] = useState({
     name: project?.name ?? "", client_id: project?.client_id ?? "", manager_id: project?.manager_id ?? "", location: project?.location ?? "",
     start_date: project?.start_date ?? "", end_date: project?.end_date ?? "", contract_value: project ? String(project.contract_value) : "",
@@ -141,6 +152,10 @@ export function ProjectModal({ project, onClose, onSaved }: { project?: Editable
   }, [open]);
 
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const pickClient = (e: { target: { value: string } }) => {
+    if (e.target.value === NEW_CLIENT) setAddingClient(true);
+    else set("client_id")(e);
+  };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -177,9 +192,10 @@ export function ProjectModal({ project, onClose, onSaved }: { project?: Editable
           <Field label={t.projects.name} htmlFor="p-name"><Input id="p-name" required value={form.name} onChange={set("name")} /></Field>
         </div>
         <Field label={t.common.client} htmlFor="p-client">
-          <Select id="p-client" required value={form.client_id} onChange={set("client_id")} disabled={!!project}>
+          <Select id="p-client" required value={form.client_id} onChange={pickClient} disabled={!!project}>
             <option value="">{t.projects.chooseClient}</option>
             {lists.data?.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {isOwner && !project && <option value={NEW_CLIENT}>{t.projects.createNewClient}</option>}
           </Select>
         </Field>
         <Field label={t.projects.manager} htmlFor="p-manager">
@@ -204,6 +220,8 @@ export function ProjectModal({ project, onClose, onSaved }: { project?: Editable
           {fmt(t.projects.defaultStages, { names: settings.stageNames.join(", ") })}
         </label>}
       </form>
+      {addingClient && <NewClientModal onClose={() => setAddingClient(false)}
+        onCreated={async (c) => { setAddingClient(false); await lists.reload(); setForm((f) => ({ ...f, client_id: c.id })); }} />}
     </Modal>
   );
 }
