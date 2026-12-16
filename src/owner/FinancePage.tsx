@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Banknote, Download, Landmark, Smartphone, Wallet } from "lucide-react";
+import { Banknote, Download, FileText, Landmark, Smartphone, Wallet } from "lucide-react";
 import { fmt, useI18n } from "@/i18n";
 import { cn, formatDate } from "@/lib/format";
 import { useCompany } from "@/features/settings/CompanySettings";
@@ -8,7 +8,7 @@ import { Section, StatCard, StatusBadge, Tabs, statusLabel } from "@/components/
 import { DataTable } from "@/components/DataTable";
 import { BarChartCard, DonutChartCard, LineChartCard, brandColor } from "@/components/charts";
 import { financeDemo as d } from "@/demo/ownerDemo";
-import { exportXlsx } from "@/lib/export";
+import { exportCsv, exportPdf, exportXlsx } from "@/lib/export";
 
 type Tab = "income" | "cash" | "ar" | "ap" | "invoices" | "payments" | "receipts" | "pl" | "cashflow";
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -42,6 +42,24 @@ export function FinancePage() {
       { name: t.finance.tabReceipts, head: [t.finance.receiptNo, t.common.date, t.common.client, t.common.method, t.common.reference, t.common.amount],
         rows: d.receipts.map((r) => [r.no, day(r.date), r.client, r.method, r.payment, r.amount]) },
     ]);
+  };
+  /** Profit & loss as printable rows: section headings, their lines, totals, then the profit lines. */
+  const plRows = (fmtAmount: (n: number) => string): string[][] => {
+    const block = (title: string, lines: ReadonlyArray<{ label: string; amount: number }>, total: number): string[][] => [
+      [title.toUpperCase(), ""], ...lines.map((l) => [`    ${l.label}`, fmtAmount(l.amount)]), [`${t.common.total} — ${title}`, fmtAmount(total)],
+    ];
+    return [
+      ...block(t.finance.revenue, d.pl.revenue, rev),
+      ...block(t.finance.costOfWork, d.pl.costOfWork, cow),
+      [t.finance.grossProfit.toUpperCase(), fmtAmount(rev - cow)],
+      ...block(t.finance.operating, d.pl.operating, opx),
+      [t.finance.netProfit.toUpperCase(), fmtAmount(rev - cow - opx)],
+    ];
+  };
+  const plHead = [t.common.description, t.common.amount];
+  const downloadPl = (kind: "pdf" | "csv") => {
+    if (kind === "pdf") exportPdf(t.finance.tabPl, plHead, plRows((n) => money(n)), new Date().toLocaleDateString(locale, { dateStyle: "long" }), { 1: "120px" });
+    else exportCsv("profit-and-loss", plHead, plRows((n) => String(n)));
   };
   const invoiceStatusText = (i: { status: string; amount: number; paid: number }) =>
     i.status === "overdue" && isPartlyPaid(i) ? `${statusLabel(t, "partially_paid")} · ${statusLabel(t, "overdue")}` : statusLabel(t, i.status);
@@ -203,7 +221,11 @@ export function FinancePage() {
       )}
 
       {tab === "pl" && (
-        <Section title={t.finance.tabPl} demo>
+        <Section title={t.finance.tabPl} demo
+          actions={<div className="flex gap-2">
+            <Button size="sm" variant="secondary" onClick={() => downloadPl("csv")}><Download className="h-4 w-4" /> {t.common.exportExcel}</Button>
+            <Button size="sm" variant="secondary" onClick={() => downloadPl("pdf")}><FileText className="h-4 w-4" /> {t.common.exportPdf}</Button>
+          </div>}>
           <table className="w-full max-w-2xl text-sm">
             <tbody>
               {([
