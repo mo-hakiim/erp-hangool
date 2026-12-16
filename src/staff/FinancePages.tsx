@@ -6,7 +6,7 @@ import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Banknote, CalendarClock, Ch
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/auth/AuthProvider";
 import { fmt, useI18n } from "@/i18n";
-import { formatDate } from "@/lib/format";
+import { formatDate, notPast } from "@/lib/format";
 import { exportPdf } from "@/lib/export";
 import { useCompany } from "@/features/settings/CompanySettings";
 import { Alert, Badge, Button, Field, Input, PageHeader, Spinner } from "@/components/ui";
@@ -395,7 +395,7 @@ function ExpenseModal({ onClose, onSaved }: { onClose: () => void; onSaved: (msg
         </Field>
         <div className="sm:col-span-2"><Field label={t.common.description} htmlFor="exp-desc"><Input id="exp-desc" required maxLength={160} value={f.description} onChange={set("description")} /></Field></div>
         <Field label={t.common.amount} htmlFor="exp-amount"><Input id="exp-amount" type="number" min="0.01" step="0.01" required inputMode="decimal" value={f.amount} onChange={set("amount")} /></Field>
-        <Field label={t.common.date} htmlFor="exp-date"><Input id="exp-date" type="date" required value={f.date} onChange={set("date")} /></Field>
+        <Field label={t.common.date} htmlFor="exp-date"><Input id="exp-date" type="date" min={notPast()} required value={f.date} onChange={set("date")} /></Field>
         <Field label={t.common.method} htmlFor="exp-method">
           <Select id="exp-method" value={f.method} onChange={set("method")}>
             {(["cash", "bank", "zaad", "edahab", "evc"] as const).map((m) => <option key={m} value={m}>{t.portalAdmin.methods[m]}</option>)}

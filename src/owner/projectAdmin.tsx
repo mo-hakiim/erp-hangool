@@ -545,7 +545,7 @@ export function PaymentModal({ projectId, clientId, invoices, onClose, onSaved }
           </Field>
         </div>
         <Field label={t.common.amount} htmlFor="pay-amount"><Input id="pay-amount" type="number" min="0.01" step="0.01" required inputMode="decimal" value={f.amount} onChange={set("amount")} /></Field>
-        <Field label={t.portalAdmin.paidAt} htmlFor="pay-date"><Input id="pay-date" type="date" required value={f.paidAt} onChange={set("paidAt")} /></Field>
+        <Field label={t.portalAdmin.paidAt} htmlFor="pay-date"><Input id="pay-date" type="date" required min={notPast()} value={f.paidAt} onChange={set("paidAt")} /></Field>
         <Field label={t.portalAdmin.method} htmlFor="pay-method">
           <Select id="pay-method" value={f.method} onChange={set("method")}>
             {(["zaad", "edahab", "evc", "sifalo_pay", "bank", "cash"] as const).map((m) => <option key={m} value={m}>{t.portalAdmin.methods[m]}</option>)}

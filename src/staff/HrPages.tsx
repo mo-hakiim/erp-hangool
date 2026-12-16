@@ -317,7 +317,7 @@ function EmployeeModal({ employee, employees, onClose, onSaved }: {
         <Field label={t.hrPortal.jobTitle} htmlFor="e-job"><Input id="e-job" required value={f.job_title} onChange={set("job_title")} /></Field>
         <Field label={t.hrPortal.department} htmlFor="e-dep"><Input id="e-dep" value={f.department} onChange={set("department")} /></Field>
         <Field label={t.common.phone} htmlFor="e-phone"><Input id="e-phone" type="tel" value={f.phone} onChange={set("phone")} /></Field>
-        <Field label={t.hrPortal.startDate} htmlFor="e-start"><Input id="e-start" type="date" required value={f.hire_date} onChange={set("hire_date")} /></Field>
+        <Field label={t.hrPortal.startDate} htmlFor="e-start"><Input id="e-start" type="date" required min={notPast(employee?.hire_date)} value={f.hire_date} onChange={set("hire_date")} /></Field>
         <Field label={t.hrPortal.employeeStatus} htmlFor="e-status">
           <Select id="e-status" value={f.status} onChange={set("status")}>
             {(["active", "on_leave", "left"] as const).map((s) => <option key={s} value={s}>{t.status[s]}</option>)}
@@ -490,7 +490,7 @@ export function AttendancePage() {
       {error && <div className="mb-4"><Alert tone="error">{fmt(t.common.loadError, { msg: error })}</Alert></div>}
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <Field label={t.hrPortal.day} htmlFor="att-day">
-          <Input id="att-day" type="date" value={day} max={today()} onChange={(e) => e.target.value && setDay(e.target.value)} className="w-44" />
+          <Input id="att-day" type="date" value={day} min={notPast()} onChange={(e) => e.target.value && setDay(e.target.value)} className="w-44" />
         </Field>
         {rights.manage && unmarked.length > 0 && (
           <Button variant="secondary" loading={saving === "all"} onClick={() => void mark(unmarked.map((e) => ({ employee_id: e.id, status: "present" })))}>
@@ -877,7 +877,7 @@ function AdvanceModal({ employees, userId, onClose, onSaved }: { employees: Empl
           </Select>
         </Field>
         <Field label={t.common.amount} htmlFor="adv-amt"><Input id="adv-amt" type="number" min="0.01" step="0.01" required inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
-        <Field label={t.common.date} htmlFor="adv-date"><Input id="adv-date" type="date" required value={f.advance_date} onChange={(e) => setF({ ...f, advance_date: e.target.value })} /></Field>
+        <Field label={t.common.date} htmlFor="adv-date"><Input id="adv-date" type="date" required min={notPast()} value={f.advance_date} onChange={(e) => setF({ ...f, advance_date: e.target.value })} /></Field>
         <Field label={t.hrPortal.reason} htmlFor="adv-reason"><Input id="adv-reason" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
       </form>
     </Modal>

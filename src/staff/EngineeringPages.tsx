@@ -10,7 +10,7 @@ import {
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/auth/AuthProvider";
 import { fmt, useI18n } from "@/i18n";
-import { cn, formatDate } from "@/lib/format";
+import { cn, formatDate, notPast } from "@/lib/format";
 import { exportCsv, exportPdf } from "@/lib/export";
 import { useCompany } from "@/features/settings/CompanySettings";
 import { Alert, Badge, Button, EmptyState, Field, Input, PageHeader, Spinner } from "@/components/ui";
@@ -315,7 +315,7 @@ function LogModal({ project, stages, onClose, onSaved }: { project: EngProject; 
       <form id="log-form" onSubmit={submit} className="grid gap-4">
         {error && <Alert tone="error">{error}</Alert>}
         <div className="grid grid-cols-2 gap-3">
-          <Field label={t.common.date} htmlFor="log-date"><Input id="log-date" type="date" required value={date} max={todayIso()} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label={t.common.date} htmlFor="log-date"><Input id="log-date" type="date" required value={date} min={notPast()} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label={t.eng.workersCount} htmlFor="log-workers"><Input id="log-workers" type="number" min="0" max="999" inputMode="numeric" required value={workers} onChange={(e) => setWorkers(e.target.value)} /></Field>
         </div>
         <fieldset>
@@ -579,7 +579,7 @@ function Labour({ project }: { project: EngProject }) {
     <>
       <MsgBox msg={msg} />
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <Field label={t.common.date} htmlFor="lab-date"><Input id="lab-date" type="date" value={date} max={todayIso()} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field label={t.common.date} htmlFor="lab-date"><Input id="lab-date" type="date" value={date} min={notPast()} onChange={(e) => setDate(e.target.value)} /></Field>
         <Badge tone="green" className="mb-2"><Users className="mr-1 inline h-3.5 w-3.5" />{fmt(t.eng.presentCount, { n: presentCount })}</Badge>
         <Button variant="secondary" className="ml-auto" onClick={() => setAdding(true)}><UserPlus className="h-4 w-4" /> {t.eng.addLabourer}</Button>
       </div>
