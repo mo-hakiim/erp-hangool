@@ -787,6 +787,7 @@ export const en = {
     comingSoon: "Coming soon",
     comingSoonHelp: "This role has no portal yet, so it cannot be given to anyone.",
     resetTwoFa: "Reset two-factor",
+    resetTwoFaShort: "Reset 2FA",
     resetTwoFaConfirm: "Reset two-factor for {name}? Their authenticator is removed. Their account, role and access stay the same, and at their next sign-in they scan a new QR code to set it up again.",
     resetTwoFaDone: "Two-factor reset for {name}. They will set up a new authenticator at their next sign-in.",
     deactivate: "Switch off",

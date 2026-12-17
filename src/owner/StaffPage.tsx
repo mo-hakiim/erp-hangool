@@ -79,15 +79,15 @@ export function StaffPage() {
     { key: "has_2fa", label: t.staff.twoFa, render: (p) => p.has_2fa ? <ShieldCheck className="h-4 w-4 text-emerald-600" aria-label="2FA on" /> : <ShieldOff className="h-4 w-4 text-neutral-300" aria-label="2FA off" />, value: (p) => (p.has_2fa ? "on" : "off") },
     { key: "last_sign_in_at", label: t.staff.lastSignIn, render: (p) => (p.last_sign_in_at ? timeAgo(p.last_sign_in_at, t) : t.staff.never), hideOnMobile: true },
     { key: "actions", label: t.common.actions, render: (p) => (
-      <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-        <Button size="sm" variant="secondary" onClick={() => setEditing(p)}>{t.staff.editRoles}</Button>
+      <div className="flex flex-nowrap justify-end gap-1 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+        <Button size="sm" variant="secondary" className="whitespace-nowrap" onClick={() => setEditing(p)}>{t.staff.editRoles}</Button>
         {p.has_2fa && p.id !== auth.session?.user.id && (
-          <Button size="sm" variant="secondary" onClick={() => void resetTwoFa(p)} title={t.staff.resetTwoFa}>
-            <KeyRound className="h-4 w-4" /><span className="hidden xl:inline">{t.staff.resetTwoFa}</span>
+          <Button size="sm" variant="secondary" className="whitespace-nowrap" onClick={() => void resetTwoFa(p)} title={t.staff.resetTwoFa}>
+            <KeyRound className="h-4 w-4 shrink-0" /><span>{t.staff.resetTwoFaShort}</span>
           </Button>
         )}
         {p.id !== auth.session?.user.id && (
-          <Button size="sm" variant={p.is_active ? "ghost" : "secondary"} onClick={() => toggleActive(p)} title={p.is_active ? t.staff.deactivate : t.staff.reactivate}>
+          <Button size="sm" className="whitespace-nowrap" variant={p.is_active ? "ghost" : "secondary"} onClick={() => toggleActive(p)} title={p.is_active ? t.staff.deactivate : t.staff.reactivate}>
             <Power className={p.is_active ? "h-4 w-4 text-red-600" : "h-4 w-4 text-emerald-600"} />
             <span className="hidden xl:inline">{p.is_active ? t.staff.deactivate : t.staff.reactivate}</span>
           </Button>
