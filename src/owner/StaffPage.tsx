@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Power, ShieldCheck, ShieldOff, UserPlus, Users } from "lucide-react";
+import { KeyRound, Power, ShieldCheck, ShieldOff, UserPlus, Users } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth, type RoleCode } from "@/auth/AuthProvider";
 import { fmt, useI18n } from "@/i18n";
@@ -54,6 +54,15 @@ export function StaffPage() {
     await reload();
   }
 
+  async function resetTwoFa(p: Person) {
+    if (!window.confirm(fmt(t.staff.resetTwoFaConfirm, { name: p.full_name }))) return;
+    setMsg(null);
+    const res = await callAdmin({ action: "reset_mfa", user_id: p.id });
+    if (res.error) return setMsg({ tone: res.error === "__missing__" ? "warning" : "error", text: friendly(res.error) });
+    setMsg({ tone: "success", text: fmt(t.staff.resetTwoFaDone, { name: p.full_name }) });
+    await reload();
+  }
+
   const columns: Column<Person>[] = [
     { key: "full_name", label: t.common.name, primary: true, render: (p) => (
       <div className="min-w-0">
@@ -72,6 +81,11 @@ export function StaffPage() {
     { key: "actions", label: t.common.actions, render: (p) => (
       <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
         <Button size="sm" variant="secondary" onClick={() => setEditing(p)}>{t.staff.editRoles}</Button>
+        {p.has_2fa && p.id !== auth.session?.user.id && (
+          <Button size="sm" variant="secondary" onClick={() => void resetTwoFa(p)} title={t.staff.resetTwoFa}>
+            <KeyRound className="h-4 w-4" /><span className="hidden xl:inline">{t.staff.resetTwoFa}</span>
+          </Button>
+        )}
         {p.id !== auth.session?.user.id && (
           <Button size="sm" variant={p.is_active ? "ghost" : "secondary"} onClick={() => toggleActive(p)} title={p.is_active ? t.staff.deactivate : t.staff.reactivate}>
             <Power className={p.is_active ? "h-4 w-4 text-red-600" : "h-4 w-4 text-emerald-600"} />

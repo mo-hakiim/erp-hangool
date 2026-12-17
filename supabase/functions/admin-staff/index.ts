@@ -3,6 +3,7 @@
 //   { action: "invite", email, full_name, phone?, roles: string[], client_id? | new_client?, address?, redirect_to }
 //   { action: "create", ...same, password }   (temporary password, no email; must change at first sign-in)
 //   { action: "set_active", user_id, active: boolean }
+//   { action: "reset_mfa", user_id }   (removes that person's authenticator(s); account, roles and access are untouched)
 //
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided to Edge Functions by
 // Supabase automatically. The service_role key never leaves this server-side function.
@@ -106,6 +107,22 @@ Deno.serve(async (req) => {
       const { error: banErr } = await admin.auth.admin.updateUserById(userId, { ban_duration: active ? "none" : "876000h" });
       if (banErr) return json({ error: banErr.message }, 400);
       return json({ ok: true });
+    }
+
+    // Lost phone: delete the person's two-factor authenticators. Nothing else changes (profile, roles, ban status);
+    // at the next sign-in they enrol a fresh authenticator by scanning a new QR code.
+    if (body.action === "reset_mfa") {
+      const userId = String(body.user_id ?? "");
+      if (!/^[0-9a-f-]{36}$/i.test(userId)) return json({ error: "Choose a person." }, 400);
+      const { data, error } = await admin.auth.admin.mfa.listFactors({ userId });
+      if (error) return json({ error: error.message }, 400);
+      for (const f of data?.factors ?? []) {
+        const { error: dErr } = await admin.auth.admin.mfa.deleteFactor({ userId, id: f.id });
+        if (dErr) return json({ error: dErr.message }, 400);
+      }
+      // Audit trail: the action is recorded against the owner who did it.
+      await asCaller.from("audit_log").insert({ action: "update", table_name: "mfa_factors", record_id: userId, new_values: { two_factor: "reset" } }).then(() => {}, () => {});
+      return json({ ok: true, removed: data?.factors?.length ?? 0 });
     }
 
     return json({ error: "Unknown action" }, 400);
