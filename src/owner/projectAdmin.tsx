@@ -166,9 +166,9 @@ export function PhotosPanel({ projectId, canShare = true }: { projectId: string;
                 : <div className="flex aspect-square items-center justify-center bg-neutral-100"><Loader2 className="h-5 w-5 animate-spin text-neutral-400" /></div>}
               <div className="space-y-1 p-2">
                 <p className="truncate text-xs font-semibold text-neutral-800">{p.caption || formatDate(p.taken_at, locale)}</p>
-                <div className="flex items-center justify-between gap-1">
-                  <Badge tone={p.visible_to_client ? "green" : "slate"}>{p.visible_to_client ? t.portalAdmin.shownToClient : t.portalAdmin.hiddenFromClient}</Badge>
-                  <div className="flex">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <Badge tone={p.visible_to_client ? "green" : "slate"} className="max-w-full">{p.visible_to_client ? t.portalAdmin.shownToClient : t.portalAdmin.hiddenFromClient}</Badge>
+                  <div className="flex shrink-0">
                     {canShare && <button onClick={() => toggle(p)} className="rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100" title={p.visible_to_client ? t.portalAdmin.hide : t.portalAdmin.show} aria-label={p.visible_to_client ? t.portalAdmin.hide : t.portalAdmin.show}>
                       {p.visible_to_client ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>}
