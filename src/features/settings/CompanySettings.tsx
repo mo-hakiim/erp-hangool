@@ -11,6 +11,7 @@ export type CompanySettings = {
   managerLimit: number;
   stockAdjustLimit: number;
   require2fa: boolean;
+  helpUrl: string;
   stageNames: string[];
 };
 
@@ -22,6 +23,7 @@ const defaults: CompanySettings = {
   managerLimit: 0,
   stockAdjustLimit: 200,
   require2fa: false,
+  helpUrl: "",
   stageNames: ["foundation", "columns", "walls", "roof", "finishing"],
 };
 
@@ -35,6 +37,7 @@ export function parseSettings(rows: Array<{ key: string; value: unknown }>): Com
     managerLimit: Number(m.get("manager_approval_limit") ?? defaults.managerLimit),
     stockAdjustLimit: Number(m.get("stock_adjust_approval_limit") ?? defaults.stockAdjustLimit),
     require2fa: m.get("require_staff_2fa") === true,
+    helpUrl: typeof m.get("help_playlist_url") === "string" ? (m.get("help_playlist_url") as string).trim() : "",
     stageNames: Array.isArray(m.get("default_stage_names")) ? (m.get("default_stage_names") as string[]) : defaults.stageNames,
   };
 }

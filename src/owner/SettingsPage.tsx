@@ -33,7 +33,7 @@ export function SettingsPage() {
       company: settings.company, currency: settings.currency, payment_two_approval_threshold: settings.threshold,
       expense_approval_limit: settings.expenseLimit, manager_approval_limit: settings.managerLimit,
       stock_adjust_approval_limit: settings.stockAdjustLimit,
-      require_staff_2fa: settings.require2fa, default_stage_names: settings.stageNames,
+      require_staff_2fa: settings.require2fa, help_playlist_url: settings.helpUrl, default_stage_names: settings.stageNames,
     };
     // Only write keys that changed, so the audit log stays meaningful.
     const rows = [
@@ -44,6 +44,7 @@ export function SettingsPage() {
       { key: "manager_approval_limit", value: Math.max(0, Number(s.managerLimit) || 0) },
       { key: "stock_adjust_approval_limit", value: Math.max(0, Number(s.stockAdjustLimit) || 0) },
       { key: "require_staff_2fa", value: s.require2fa },
+      { key: "help_playlist_url", value: s.helpUrl.trim() },
       { key: "default_stage_names", value: names.length ? names : settings.stageNames },
     ].filter((r) => JSON.stringify(r.value) !== JSON.stringify(before[r.key]))
       .map((r) => ({ ...r, updated_by: auth.session?.user.id }));
@@ -116,6 +117,11 @@ export function SettingsPage() {
             </div>
             <Toggle id="c-2fa" label={t.settings.require2fa} checked={s.require2fa} onChange={(v) => setS((x) => ({ ...x, require2fa: v }))} />
           </div>
+        </Section>
+        <Section title={t.settings.help}>
+          <Field label={t.settings.helpUrl} htmlFor="c-help" hint={t.settings.helpUrlHint}>
+            <Input id="c-help" type="url" inputMode="url" placeholder="https://www.youtube.com/playlist?list=…" value={s.helpUrl} onChange={(e) => setS((x) => ({ ...x, helpUrl: e.target.value }))} />
+          </Field>
         </Section>
         <Section title={t.settings.stages}>
           <Field label={t.settings.defaultStages} htmlFor="c-stages" hint={t.settings.defaultStagesHint}>

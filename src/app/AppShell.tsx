@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Bell, ChevronDown, KeyRound, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ShieldAlert, UserCircle, X } from "lucide-react";
+import { Bell, ChevronDown, CircleHelp, KeyRound, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ShieldAlert, UserCircle, X } from "lucide-react";
 import { useAuth } from "@/auth/AuthProvider";
 import { Logo } from "@/components/Logo";
 import { useI18n } from "@/i18n";
 import { cn, initials, timeAgo } from "@/lib/format";
 import { NotificationsProvider, useNotifications } from "@/features/notifications/NotificationsProvider";
-import { CompanySettingsProvider } from "@/features/settings/CompanySettings";
+import { CompanySettingsProvider, useCompany } from "@/features/settings/CompanySettings";
 import { access, visibleNav, type NavItem } from "./nav";
 
 export function AppShell() {
@@ -146,6 +146,7 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
         <Logo className="h-8" />
       </Link>
       <div className="flex-1" />
+      <HelpButton />
       <NotificationBell />
       <UserMenu />
     </header>
@@ -163,6 +164,34 @@ function useClickOutside(onOutside: () => void) {
     return () => { document.removeEventListener("mousedown", handle); document.removeEventListener("keydown", handle); };
   }, [onOutside]);
   return ref;
+}
+
+// "?" in the top bar: opens the ERP training-video playlist (link set by the owner under Administration > Settings).
+function HelpButton() {
+  const { t } = useI18n();
+  const { settings } = useCompany();
+  const [open, setOpen] = useState(false);
+  const ref = useClickOutside(() => setOpen(false));
+  const cls = "rounded-full p-2 text-neutral-600 hover:bg-neutral-100";
+  if (settings.helpUrl) {
+    return (
+      <a href={settings.helpUrl} target="_blank" rel="noopener noreferrer" className={cls} aria-label={t.shell.help} title={t.shell.help}>
+        <CircleHelp className="h-5 w-5" />
+      </a>
+    );
+  }
+  return (
+    <div className="relative" ref={ref}>
+      <button onClick={() => setOpen((o) => !o)} className={cls} aria-label={t.shell.help} title={t.shell.help} aria-expanded={open}>
+        <CircleHelp className="h-5 w-5" />
+      </button>
+      {open && (
+        <div className="fixed inset-x-3 top-16 z-50 rounded-2xl border border-neutral-200 bg-surface p-4 text-sm text-neutral-600 shadow-lift sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-72">
+          {t.shell.helpSoon}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function NotificationBell() {
